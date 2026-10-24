@@ -20,10 +20,10 @@ const PYTHON_EMBED = {
   sha256: "4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3",
 };
 
-/** get-pip.py (bootstrap.pypa.io) — pinned SHA-256; override with AIMC_GET_PIP_SHA256. */
+/** Official pip 26.2.1 bootstrap, pinned to immutable source and SHA-256. */
 const GET_PIP = {
   name: "get-pip.py",
-  url: "https://bootstrap.pypa.io/get-pip.py",
+  url: "https://raw.githubusercontent.com/pypa/get-pip/f6f644156f23dfe9acc06e7b9ca75eee311f2e37/public/get-pip.py",
   sha256:
     process.env.AIMC_GET_PIP_SHA256 ||
     "fb24e693bab954209a063d90953621412ccad4a500905a726286e038f508ddf6",

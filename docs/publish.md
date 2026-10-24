@@ -30,6 +30,8 @@ Merge open release PRs first (CI green).
 
 Set the version before the final checks and installer build so the tested installer matches the release tag.
 
+Windows packaging downloads `get-pip.py` from an immutable official PyPA source commit and verifies its SHA-256. Keep the source URL and expected checksum paired when refreshing that bootstrap; the moving `bootstrap.pypa.io/get-pip.py` URL can change after a pip release.
+
 ### 3. Automated gates
 
 | Command | What it covers |

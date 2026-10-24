@@ -1,6 +1,6 @@
 # AI Music Creator — Prompt Control Room
 
-**Version 0.50.75** — published installers are listed on the [release page](https://github.com/Druttzen/ai-music-tool/releases).
+**Version 0.50.76** — published installers are listed on the [release page](https://github.com/Druttzen/ai-music-tool/releases).
 
 A Next.js app for building dense, reproducible prompts for AI music workflows (especially **Suno-like** layouts): genres, grooves, sounds, lyric direction, presets, optional reference analyzers, and export blocks that respect **Style** / **Lyrics** field limits. Ships as a static web app and a **Tauri** desktop build with native DSP export and Python sidecar integration. Electron packaging is **retired** — see [docs/desktop.md](docs/desktop.md).
 
