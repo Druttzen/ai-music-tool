@@ -1,6 +1,6 @@
 # Next ESLint directory glob adapter
 
-The override in the root package manifest is scoped to `@next/eslint-plugin-next@16.4.0`.
+The override in the root package manifest is scoped to `@next/eslint-plugin-next@16.4.3`.
 That release's only use of `fast-glob` is `globSync(rootDir, { onlyDirectories: true })`
 in `dist/utils/get-root-dirs.js`. This private package implements precisely that call
 using the published `tinyglobby@0.2.17`, preserving literal-directory matching and

@@ -125,7 +125,7 @@
     "sharp": "^0.35.5",
     "source-map-js": "^1.2.2",
     "brace-expansion@^1.1.7": "^1.1.21",
-    "@next/eslint-plugin-next@16.4.0": {
+    "@next/eslint-plugin-next@16.4.3": {
       "fast-glob": "$fast-glob"
     }
   }
