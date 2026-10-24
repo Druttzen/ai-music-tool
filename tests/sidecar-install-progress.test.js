@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { installSidecarExtra } from "../app/lib/sidecar-extra-install-client";
+import { installSidecarExtra, formatSidecarExtraInstallStatus } from "../app/lib/sidecar-extra-install-client";
 import { dismissProcess, getProcesses } from "../app/lib/process-status";
 
 afterEach(() => { vi.unstubAllGlobals(); for (const p of getProcesses()) dismissProcess(p.id); });
@@ -20,5 +20,23 @@ it("observes installation output before invoke, filters the addon and retains er
   } });
   await installSidecarExtra("vocal-rvc");
   expect(getProcesses().at(-1)).toMatchObject({ state: "error", detail: "Download failed", pct: null });
+  expect(unlisten).toHaveBeenCalledOnce();
+});
+
+it.each(["returned", "rejected"])("keeps gated %s diagnostics while showing actionable process guidance", async (mode) => {
+  const error = "Offline model setup failed: HTTPStatusError: Client error '401 Unauthorized' for url 'https://huggingface.co/black-forest-labs/FLUX.1-schnell/resolve/main/scheduler/scheduler_config.json'";
+  const unlisten = vi.fn();
+  vi.stubGlobal("window", { __TAURI__: {
+    event: { listen: vi.fn(async () => unlisten) },
+    core: { invoke: vi.fn(async () => {
+      if (mode === "rejected") throw error;
+      return { ok: false, extraId: "cover-ref", error };
+    }) },
+  } });
+  const result = await installSidecarExtra("cover-ref");
+  expect(result).toMatchObject({ ok: false, extraId: "cover-ref", error });
+  expect(getProcesses().at(-1)).toMatchObject({ state: "error", detail: formatSidecarExtraInstallStatus(result) });
+  expect(getProcesses().at(-1).detail).toContain("Plugins → Model download access");
+  expect(getProcesses().at(-1).detail).not.toContain("HTTPStatusError");
   expect(unlisten).toHaveBeenCalledOnce();
 });

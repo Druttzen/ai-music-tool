@@ -27,6 +27,7 @@ import {
   formatSidecarInstallEnvChip,
   formatSidecarProcessChip,
   sortSidecarCapabilityRows,
+  sidecarExtraNeedsVoiceSetup,
 } from "../lib/sidecar-capabilities";
 import {
   formatSidecarPluginInstallBusyLabel,
@@ -55,6 +56,7 @@ import { reportCaughtError, reportFailedOperation } from "../lib/fail-safe-runti
 import { SIDECAR_EXTRAS_CHANGED_EVENT } from "../lib/sidecar-startup-install";
 import { beginSidecarInstallBatch } from "../lib/sidecar-install-activity";
 import { SidecarModelAccess } from "./sidecar-model-access";
+import { describeSidecarInstallFailure } from "../lib/sidecar-install-failure";
 
 /** @param {"ok"|"info"|"warn"|"muted"|"bad"} tone */
 function statusChipClass(tone) {
@@ -303,7 +305,10 @@ export function AddonsPanel() {
         return result?.ok === true && tone !== "error";
       } catch (error) {
         reportSidecarExtraInstallIfFailed(`addons.install:${id}`, null, error);
-        const msg = error instanceof Error ? error.message : "Could not install extra";
+        const msg = formatSidecarExtraInstallStatus({
+          ok: false,
+          error: error instanceof Error ? error.message : typeof error === "string" ? error : "Could not install extra",
+        });
         setExtraErrors((prev) => ({ ...prev, [id]: msg }));
         setStatusWithTime(msg, "error");
         return false;
@@ -427,7 +432,7 @@ export function AddonsPanel() {
         hint="All plugins run internally inside Studio. Install or deactivate them here; no separate application is installed."
         className="max-w-full"
       >
-        {desktop ? <SidecarModelAccess /> : null}
+        {desktop ? <SidecarModelAccess required={Object.values(extraErrors).some((error) => describeSidecarInstallFailure(error).kind === "model-access")} /> : null}
         {desktop ? null : (
           <p className="mb-3 break-words rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-50/90">
             {CANVAS_DESKTOP_REQUIRED}. Internal plugins require the Studio desktop app.
@@ -582,6 +587,7 @@ export function AddonsPanel() {
                 const hint = cap.install_hint || sidecarExtraNpmHint(id);
                 const rowBusy = busyKey === `extra:${id}` || busyKey === `uninstall:${id}`;
                 const err = extraErrors[id];
+                const needsVoiceSetup = sidecarExtraNeedsVoiceSetup(cap);
                 const canUninstall = isSidecarExtraAllowlisted(id);
                 const pipInstalled = sidecarExtraRowIsInstalled(installedExtras, {
                   ...cap,
@@ -606,6 +612,8 @@ export function AddonsPanel() {
                   ? "Retry"
                   : rowBusy
                     ? formatSidecarPluginInstallBusyLabel(rowProgress)
+                    : needsVoiceSetup
+                      ? "Engine installed"
                     : cap.runtimeReady === false && installed
                       ? "Repair setup"
                     : installed
@@ -636,6 +644,13 @@ export function AddonsPanel() {
                         </div>
                         {cap.blurb ? (
                           <p className="mt-1 break-words text-[11px] leading-snug text-white/55">{cap.blurb}</p>
+                        ) : null}
+                        {needsVoiceSetup ? (
+                          <p className="mt-1 break-words text-[11px] leading-snug text-amber-100/80">
+                            {id === "diffsinger"
+                              ? "Engine installed. In Studio’s data folder, add acoustic and vocoder checkpoints plus a compatible variance model under addons/diffsinger/source, set acoustic_exp and variance_exp in addons/diffsinger/voice.json, then restart Studio."
+                              : "Engine installed. In Studio’s data folder, set AIMC_RVC_MODEL in sidecar/.env.vocal to your RVC voice checkpoint (.pth), then restart Studio."}
+                          </p>
                         ) : null}
                         {tasks.length > 0 ? (
                           <p className="mt-1 flex max-w-full flex-wrap gap-1 overflow-hidden">
@@ -683,7 +698,7 @@ export function AddonsPanel() {
                         <button
                           type="button"
                           data-testid={`addons-install-${id}`}
-                          disabled={busy || !desktop || !canPipInstall || (installed && cap.runtimeReady !== false)}
+                          disabled={busy || !desktop || !canPipInstall || (needsVoiceSetup && !err) || (installed && cap.runtimeReady !== false)}
                           title={actionLabel}
                           onClick={() => void onInstallExtra(id)}
                           className="w-full max-w-full truncate rounded-lg border border-cyan-400/40 bg-cyan-500/15 px-2 py-1.5 text-center text-[11px] font-bold text-cyan-50 hover:bg-cyan-500/25 disabled:opacity-50"

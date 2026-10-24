@@ -1,4 +1,4 @@
-# Internal plugins and one Windows installation (0.50.69)
+# Internal plugins and one Windows installation
 
 ## Policy
 
@@ -6,7 +6,7 @@
 - Canvas uses the internal Python renderer and a Studio WebView panel. It never installs or starts AI Canvas Tool as another application. Current internal Canvas support renders artwork to a 720 × 1280 H.264 MP4 loop, 3–8 seconds. The external Canvas application's AI-video editing features are not imported.
 - External ACE-Step checkout discovery and service URLs are ignored. The internal ACE-Step process uses a private loopback port and session authentication, and closes with Studio.
 - Optional external vocal APIs and arbitrary DiffSinger command launchers are disabled in the Studio host. RVC inference uses the installed internal Python package. DiffSinger and MFA executables must belong to the managed addons/tools directories; model/audio files remain user data.
-- MFA, DiffSinger, Java and FFmpeg have managed Install actions. A pinned, SHA-256-verified micromamba binary installs separate conda-forge environments under `tools/{mfa,java,ffmpeg}/runtime` and `addons/diffsinger/runtime`. Package caches remain under `tools/.cache`; no shell profile or global PATH is changed. Updates refresh only explicitly installed components; deactivation preserves cached files.
+- MFA, RVC, DiffSinger, Java and FFmpeg have managed Install actions. A pinned, SHA-256-verified micromamba binary installs separate conda-forge environments under `tools/{mfa,java,ffmpeg}/runtime` and `addons/{vocal-rvc,diffsinger}/runtime`. Package caches remain under `tools/.cache`; no shell profile or global PATH is changed. Updates refresh only explicitly installed components; deactivation preserves cached files.
 - DiffSinger installs upstream v2.5.1 in `addons/diffsinger/source` with its own Python 3.10, NumPy 1.26 and PyTorch 2.2.2 baseline (CPU on Windows/Linux, native PyTorch on macOS). Voice/acoustic, variance and vocoder checkpoints are separate, user-selected assets. An installed engine is not reported as ready for singing without voice configuration and checkpoints.
 - Windows embeddable Python resources are never selected by the macOS/Linux bootstrap. Those platforms create a native venv with available Python 3.10–3.12. The Windows archive download is skipped when building on another host.
 
@@ -36,4 +36,6 @@ Before provisioning checkpoints or recording activation, shared-runtime installe
 
 On an NVIDIA machine, the desktop installer checks CUDA in a fresh Python process after dependency installation. If unavailable, it installs binary torch/torchaudio wheels from the exclusive CUDA index and checks again. `AIMC_FORCE_CPU=1` opts out; `AIMC_TORCH_CUDA_INDEX` overrides the default cu126 index. The development scripts also use the exclusive index so a newer CPU wheel from PyPI cannot win resolution.
 
-The RVC fallback is not a compatibility guarantee. On the tested Windows Python 3.12.10 runtime, the normal resolver rejects rvc-python's faiss-cpu 1.7.3 pin, and the fallback's fairseq 0.12.2 fails importing `RVCInference` with a mutable dataclass default. Engine validation rejects this combination. Working RVC inference still requires a compatible engine/runtime and a configured voice checkpoint; these changes do not supply them.
+Studio installs RVC in its own Python 3.10 environment with pip 24.0, NumPy 1.23.5 and PyTorch 2.2.2. This keeps its legacy Fairseq dependencies out of the shared sidecar runtime. Installation checks `RVCInference` and prepares the base encoders, but a user-selected voice checkpoint is still required. RVC and DiffSinger show **Voice setup required** when the engine is installed and its voice is incomplete. See [managed voice configuration](managed-tools.md).
+
+FLUX model downloads require the user's Hugging Face account permissions. Studio stores connected credentials in its own model cache and gives them priority over inherited credentials. A blocked download provides access instructions; completed cached models are reused. See [FLUX access setup](managed-tools.md#flux-album-cover-downloads-401-unauthorized).

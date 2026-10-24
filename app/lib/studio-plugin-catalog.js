@@ -57,6 +57,7 @@ export function listStudioPluginCatalog(health) {
       runtimeReady: live?.runtimeReady,
       offlineReady: live?.offlineReady,
       models: live?.models,
+      configured: live?.configured,
       commercial_use: live?.commercial_use ?? null,
       license: live?.license || "",
       tasks: Array.isArray(live?.tasks) ? live.tasks : [],

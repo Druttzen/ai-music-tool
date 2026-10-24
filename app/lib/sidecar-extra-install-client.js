@@ -9,6 +9,7 @@ import { fetchSidecarHealth, fetchSidecarHealthInventory, resetSidecarHealthCach
 import { reportCaughtError } from "./fail-safe-runtime-capture.js";
 import { describeSidecarInstallFailure } from "./sidecar-install-failure.js";
 import { getActiveLocalFaults, resolveLocalFaults } from "./fail-safe-runtime-fault.js";
+import { sidecarExtraNeedsVoiceSetup } from "./sidecar-capabilities";
 
 /** @type {Record<string, string>} */
 export const SIDECAR_EXTRA_NPM = {
@@ -155,8 +156,7 @@ export async function connectHuggingFace(token) {
 export function confirmSidecarExtraInstalled(extraId, health) {
   const id = normalizeSidecarExtraId(extraId);
   const row = health?.capabilities?.find((row) => normalizeSidecarExtraId(row.extraId || row.id) === id);
-  const needsOwnVoice = ["vocal-rvc", "diffsinger"].includes(id) && row?.configured === false &&
-    !Object.keys(row?.models || {}).length;
+  const needsOwnVoice = sidecarExtraNeedsVoiceSetup(row);
   if (!row || row.dependenciesInstalled === false || !(row.runtimeReady === true || (row.dependenciesInstalled === true && needsOwnVoice))) return false;
   const messages = new Set();
   for (const fault of getActiveLocalFaults().filter((fault) => fault.source === `addons.install:${id}`)) {
@@ -190,7 +190,18 @@ export async function installSidecarExtra(extraId) {
         process.progress({ phase: payload.line || payload.phase || "Installing", pct: null });
       });
       try {
-        return await tauriInvoke("install_sidecar_extra", { extraId: id });
+        let result;
+        try {
+          result = await tauriInvoke("install_sidecar_extra", { extraId: id });
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          if (describeSidecarInstallFailure(message).kind !== "model-access") throw error;
+          result = { ok: false, extraId: id, mode: "model-access-required", error: message };
+        }
+        if (result?.ok === false && describeSidecarInstallFailure(result.error || result.message).kind === "model-access") {
+          process.finish("error", formatSidecarExtraInstallStatus(result));
+        }
+        return result;
       } finally {
         unlisten();
       }
@@ -256,8 +267,8 @@ export async function uninstallSidecarExtra(extraId) {
 
 export function formatSidecarExtraInstallStatus(result) {
   if (!result) return "Could not install sidecar extra";
-  if (!result.ok && result.error) {
-    const diagnosis = describeSidecarInstallFailure(result.error);
+  if (!result.ok && (result.error || result.message)) {
+    const diagnosis = describeSidecarInstallFailure(result.error || result.message);
     if (diagnosis.kind === "model-access") return `${diagnosis.message} ${diagnosis.actionUrl}`;
   }
   if (result.mode === "uninstalled") return `Disabled ${result.extraId || "extra"} — shared libraries and models preserved`;

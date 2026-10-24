@@ -1,12 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { connectHuggingFace } from "../lib/sidecar-extra-install-client";
 
-export function SidecarModelAccess() {
+export function SidecarModelAccess({ required = false }) {
+  const detailsRef = useRef(null);
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  useEffect(() => {
+    if (required && detailsRef.current) detailsRef.current.open = true;
+  }, [required]);
   const connect = async () => {
     setBusy(true);
     try {
@@ -19,9 +23,9 @@ export function SidecarModelAccess() {
     }
   };
   return (
-    <details className="mb-3 rounded-xl border border-white/10 p-3 text-[11px] text-white/65">
+    <details ref={detailsRef} className="mb-3 rounded-xl border border-white/10 p-3 text-[11px] text-white/65">
       <summary className="cursor-pointer font-bold text-cyan-100">Model download access</summary>
-      <p className="mt-2">FLUX requires access from your own Hugging Face account. Accept the model conditions, connect a read token, then retry Cover and Cover reference.</p>
+      <p className="mt-2">FLUX requires access from your own Hugging Face account. Accept the model conditions, connect a read token with access to this model, then retry Cover and Cover reference.</p>
       <div className="my-2 flex gap-3">
         <a href="https://huggingface.co/black-forest-labs/FLUX.1-schnell" target="_blank" rel="noreferrer" className="underline">Accept model access</a>
         <a href="https://huggingface.co/settings/tokens" target="_blank" rel="noreferrer" className="underline">Create read token</a>

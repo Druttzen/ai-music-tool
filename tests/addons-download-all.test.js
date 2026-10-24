@@ -97,6 +97,28 @@ describe("Sidecar Download all", () => {
     expect(mocks.install.mock.calls).toEqual([["ffmpeg"]]);
   });
 
+  it("shows missing or incomplete voice setup without offering another engine installation", async () => {
+    mocks.installed = new Set(Object.keys(SIDECAR_EXTRA_NPM));
+    mocks.health = { capabilities: [
+      { id: "rvc", available: true, dependenciesInstalled: true, configured: false,
+        runtimeReady: false, models: {}, install_hint: "npm run sidecar:vocal-rvc" },
+      { id: "diffsinger", available: true, dependenciesInstalled: true, configured: true,
+        runtimeReady: false, models: {}, install_hint: "npm run sidecar:diffsinger" },
+    ] };
+    render(createElement(AddonsPanel));
+    await waitFor(() => expect(screen.getByTestId("addons-install-vocal-rvc").textContent).toBe("Engine installed"));
+    for (const id of ["vocal-rvc", "diffsinger"]) {
+      const button = screen.getByTestId(`addons-install-${id}`);
+      expect(button.disabled).toBe(true);
+      expect(button.textContent).toBe("Engine installed");
+      expect(screen.getByTestId(`addons-cap-${id}`).textContent).toContain("Voice setup required");
+      fireEvent.click(button);
+    }
+    expect(screen.getByTestId("addons-cap-vocal-rvc").textContent).toContain("RVC voice checkpoint");
+    expect(screen.getByTestId("addons-cap-diffsinger").textContent).toContain("acoustic and vocoder checkpoints");
+    expect(mocks.install).not.toHaveBeenCalled();
+  });
+
   it("repairs missing downloadable models even when their libraries are already installed", async () => {
     mocks.installed = new Set(Object.keys(SIDECAR_EXTRA_NPM));
     const capabilities = [
@@ -130,6 +152,22 @@ describe("Sidecar Download all", () => {
     await waitFor(() => expect(screen.getByTestId("addons-download-all-status").textContent).toBe("2 installed · 0 failed"));
     expect(mocks.install.mock.calls.slice(3)).toEqual([["stems"], ["generate"]]);
     expect(screen.queryByText("Download interrupted")).toBeNull();
+  });
+
+  it.each(["returned", "rejected"])("opens model access after a gated %s install failure", async (mode) => {
+    mocks.installed = new Set(Object.keys(SIDECAR_EXTRA_NPM).filter((id) => id !== "cover-ref"));
+    const error = "GatedRepoError: 401 Unauthorized https://huggingface.co/black-forest-labs/FLUX.1-schnell/resolve/main/model_index.json";
+    mocks.install.mockImplementationOnce(async () => {
+      if (mode === "rejected") throw error;
+      return { ok: false, error };
+    });
+    await ready();
+    const details = screen.getByText("Model download access").closest("details");
+    expect(details.open).toBe(false);
+    fireEvent.click(screen.getByTestId("addons-install-cover-ref"));
+    await waitFor(() => expect(details.open).toBe(true));
+    expect(screen.getByTestId("addons-cap-cover-ref").textContent).toContain("connect a read token from that account");
+    expect(screen.queryByText(error)).toBeNull();
   });
 
   it.each([

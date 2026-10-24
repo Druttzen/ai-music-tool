@@ -207,6 +207,28 @@ def readiness(capability: str) -> dict:
 MUSICGEN_PRESETS = frozenset({"small", "medium", "melody", "stereo-small", "stereo-medium", "stereo-melody"})
 
 
+class ModelAccessError(RuntimeError):
+    """A download needs the user's Hugging Face account permissions."""
+
+
+def _download_hf_snapshot(model_id: str, **kwargs) -> None:
+    from huggingface_hub import snapshot_download
+    from huggingface_hub.utils import GatedRepoError, HfHubHTTPError
+
+    try:
+        snapshot_download(model_id, **kwargs)
+    except HfHubHTTPError as exc:
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+        if isinstance(exc, GatedRepoError) or status in {401, 403}:
+            raise ModelAccessError(
+                f"Model access required for {model_id}. Open https://huggingface.co/{model_id} "
+                "and accept the model's access conditions with your Hugging Face account. "
+                "In Plugins > Model download access, connect a read token from the same account "
+                "with permission to download this model, then retry the installation."
+            ) from None
+        raise
+
+
 def provision(extra: str, *, musicgen_model: str | None = None) -> None:
     """Explicit install phase; downloads are permitted only in this process."""
     os.environ["HF_HUB_OFFLINE"] = "0"
@@ -228,17 +250,19 @@ def provision(extra: str, *, musicgen_model: str | None = None) -> None:
         from demucs.pretrained import get_model
         get_model("htdemucs")
     elif extra in {"classify", "vision", "cover", "cover-ref"}:
-        from huggingface_hub import snapshot_download
         cap = "genre" if extra == "classify" else extra
-        for name in readiness(cap)["models"]:
+        for name, cached in readiness(cap)["models"].items():
+            if cached:
+                print(f"Offline model already cached: {name}", flush=True)
+                continue
             print(f"Preparing offline model: {name}", flush=True)
             if cap in {"cover", "cover-ref"}:
                 # Diffusers uses component folders; original single-file Flux
                 # checkpoints in the same repo would download duplicate weights.
-                snapshot_download(name, allow_patterns=["model_index.json", "scheduler/*", "tokenizer/*", "tokenizer_2/*",
-                                                        "text_encoder/*", "text_encoder_2/*", "transformer/*", "vae/*"])
+                _download_hf_snapshot(name, allow_patterns=["model_index.json", "scheduler/*", "tokenizer/*", "tokenizer_2/*",
+                                                          "text_encoder/*", "text_encoder_2/*", "transformer/*", "vae/*"])
             else:
-                snapshot_download(name)
+                _download_hf_snapshot(name)
     else:
         return
     cap = "genre" if extra == "classify" else extra
@@ -252,4 +276,7 @@ if __name__ == "__main__":
     parser.add_argument("--provision", required=True)
     parser.add_argument("--musicgen-model", choices=sorted(MUSICGEN_PRESETS))
     args = parser.parse_args()
-    provision(args.provision, musicgen_model=args.musicgen_model)
+    try:
+        provision(args.provision, musicgen_model=args.musicgen_model)
+    except ModelAccessError as exc:
+        parser.exit(1, f"{exc}\n")

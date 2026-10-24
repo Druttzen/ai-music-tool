@@ -71,11 +71,7 @@ export function listSidecarCapabilityRows(health) {
         runtimeReady: c.runtimeReady ?? Boolean(c.available),
         offlineReady: c.offlineReady,
         models: c.models || {},
-        enabled: c.enabled !== false,
-        dependenciesInstalled: c.dependenciesInstalled ?? Boolean(c.available),
-        runtimeReady: c.runtimeReady ?? Boolean(c.available),
-        offlineReady: c.offlineReady,
-        models: c.models || {},
+        configured: c.configured,
         // Preserve registry flag so missing-hint helpers can skip config-only rows.
         prompt_install: c.prompt_install !== false,
         commercial_use: typeof c.commercial_use === "boolean" ? c.commercial_use : null,
@@ -119,6 +115,13 @@ export function sortSidecarCapabilityRows(rows, errorsByExtraId = {}, normalizeI
   });
 }
 
+/** Installed singing engines need a selected voice, rather than another engine install. */
+export function sidecarExtraNeedsVoiceSetup(row) {
+  return ["rvc", "vocal-rvc", "diffsinger"].includes(row?.extraId || row?.id) &&
+    row?.enabled !== false && row?.dependenciesInstalled === true && row?.runtimeReady === false &&
+    Object.keys(row?.models || {}).length === 0;
+}
+
 /**
  * Per-extra visual status for Addons rows.
  * @param {{ available?: boolean }} row
@@ -143,11 +146,8 @@ export function formatSidecarExtraRowStatus(row, opts = {}) {
   if (row?.enabled === false) {
     return { label: "Disabled", tone: "muted", borderClass: "border-white/10 bg-black/25" };
   }
-  if (row?.available && row?.runtimeReady === false) {
-    return { label: "Setup needed", tone: "warn", borderClass: "border-amber-400/35 bg-amber-500/10" };
-  }
-  if (row?.enabled === false) {
-    return { label: "Disabled", tone: "muted", borderClass: "border-white/10 bg-black/25" };
+  if (sidecarExtraNeedsVoiceSetup(row)) {
+    return { label: "Voice setup required", tone: "warn", borderClass: "border-amber-400/35 bg-amber-500/10" };
   }
   if (row?.available && row?.runtimeReady === false) {
     return { label: "Setup needed", tone: "warn", borderClass: "border-amber-400/35 bg-amber-500/10" };

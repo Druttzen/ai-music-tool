@@ -33,6 +33,15 @@ it("resolves an already recovered plugin without reinstalling working packages",
   expect(getActiveLocalFaults()).toHaveLength(0);
 });
 
+it.each(["rvc", "diffsinger"])("clears a recovered %s engine failure while its own voice setup remains incomplete", (id) => {
+  const extraId = id === "rvc" ? "vocal-rvc" : id;
+  recordLocalFault({ source: `addons.install:${extraId}`, message: "Old engine installation failed" });
+  expect(confirmSidecarExtraInstalled(extraId, { capabilities: [{
+    id, dependenciesInstalled: true, runtimeReady: false, configured: true, models: {},
+  }] })).toBe(true);
+  expect(getActiveLocalFaults()).toHaveLength(0);
+});
+
 it("keeps the installation failure active when installation claims success but the model is still missing", async () => {
   recordLocalFault({ source: "addons.install:stems", message: "Interrupted download" });
   vi.mocked(installSidecarExtra).mockResolvedValue({ ok: true });

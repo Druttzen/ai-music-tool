@@ -8,6 +8,15 @@ import { connectHuggingFace } from "../app/lib/sidecar-extra-install-client";
 vi.mock("../app/lib/sidecar-extra-install-client", () => ({ connectHuggingFace: vi.fn() }));
 afterEach(cleanup);
 
+it("opens the account setup when an installation needs model access", () => {
+  const { rerender } = render(createElement(SidecarModelAccess));
+  const details = screen.getByText("Model download access").closest("details");
+  expect(details.open).toBe(false);
+  rerender(createElement(SidecarModelAccess, { required: true }));
+  expect(details.open).toBe(true);
+  expect(screen.getByRole("link", { name: "Accept model access" }).href).toBe("https://huggingface.co/black-forest-labs/FLUX.1-schnell");
+});
+
 it("connects through the native bridge and clears the password field without displaying the token", async () => {
   vi.mocked(connectHuggingFace).mockResolvedValue("Hugging Face connected");
   render(createElement(SidecarModelAccess));

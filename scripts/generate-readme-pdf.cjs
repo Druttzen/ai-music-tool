@@ -20,7 +20,9 @@ function stripInline(text) {
     .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
     .replace(/\*\*([^*]+)\*\*/g, "$1")
     .replace(/`([^`]+)`/g, "$1")
-    .replace(/—/g, "-")
+    .replace(/[—–‑−]/g, "-")
+    .replace(/→/g, "->")
+    .replace(/≤/g, "<=")
     .trim();
 }
 
@@ -39,7 +41,7 @@ function parseReadme(md) {
   while (i < lines.length) {
     const line = lines[i];
 
-    if (!line.trim() || skipLegacy(line)) {
+    if (!line.trim() || /^-{3,}$/.test(line.trim()) || skipLegacy(line)) {
       i++;
       continue;
     }
@@ -102,12 +104,23 @@ function parseReadme(md) {
       continue;
     }
 
+    if (/^\d+\. /.test(line)) {
+      const items = [];
+      while (i < lines.length && /^\d+\. /.test(lines[i])) {
+        items.push(stripInline(lines[i]));
+        i++;
+      }
+      blocks.push({ type: "numbered-list", lines: items });
+      continue;
+    }
+
     const para = [];
     while (
       i < lines.length &&
       lines[i].trim() &&
       !lines[i].startsWith("#") &&
       !lines[i].startsWith("- ") &&
+      !/^\d+\. /.test(lines[i]) &&
       !lines[i].startsWith("|") &&
       !lines[i].startsWith("```") &&
       !skipLegacy(lines[i])
@@ -133,7 +146,7 @@ function renderBlocks(doc, blocks) {
   for (const block of blocks) {
     switch (block.type) {
       case "h1":
-        ensureSpace(doc, 56);
+        ensureSpace(doc, 80);
         doc.moveDown(0.3);
         doc.font("Helvetica-Bold").fontSize(22).fillColor("#1a1a1a").text(block.text, {
           width,
@@ -142,7 +155,7 @@ function renderBlocks(doc, blocks) {
         break;
 
       case "h2":
-        ensureSpace(doc, 40);
+        ensureSpace(doc, block.text === "Author" ? 40 : 60);
         doc.moveDown(0.6);
         doc.font("Helvetica-Bold").fontSize(14).fillColor("#c2410c").text(block.text, {
           width,
@@ -151,7 +164,7 @@ function renderBlocks(doc, blocks) {
         break;
 
       case "h3":
-        ensureSpace(doc, 32);
+        ensureSpace(doc, 48);
         doc.moveDown(0.4);
         doc.font("Helvetica-Bold").fontSize(11).fillColor("#334155").text(block.text, {
           width,
@@ -170,10 +183,12 @@ function renderBlocks(doc, blocks) {
         break;
 
       case "list":
+      case "numbered-list":
         doc.font("Helvetica").fontSize(10).fillColor("#1e293b");
         for (const item of block.lines) {
           ensureSpace(doc, 18);
-          doc.text(`•  ${item}`, { width, indent: 12, lineGap: 2 });
+          const text = block.type === "list" ? `•  ${item}` : item;
+          doc.text(text, { width, indent: 12, lineGap: 2 });
         }
         doc.moveDown(0.35);
         break;
@@ -232,11 +247,12 @@ function addFooter(doc) {
   for (let i = range.start; i < range.start + range.count; i++) {
     doc.switchToPage(i);
     doc.font("Helvetica").fontSize(8).fillColor("#94a3b8");
+    const footer = `AI Music Creator  •  DJ M@D  •  Page ${i + 1} of ${range.count}`;
     doc.text(
-      `AI Music Creator  •  DJ M@D  •  Page ${i + 1} of ${range.count}`,
-      doc.page.margins.left,
+      footer,
+      (doc.page.width - doc.widthOfString(footer)) / 2,
       doc.page.height - 32,
-      { width: doc.page.width - doc.page.margins.left - doc.page.margins.right, align: "center" },
+      { lineBreak: false },
     );
   }
 }
@@ -269,11 +285,6 @@ async function main() {
 
   addCover(doc, version);
   renderBlocks(doc, blocks);
-
-  ensureSpace(doc, 40);
-  doc.moveDown(1);
-  doc.font("Helvetica-Bold").fontSize(11).fillColor("#c2410c").text("Author", { width: 500 });
-  doc.font("Helvetica").fontSize(10).fillColor("#1e293b").text("DJ M@D");
 
   addFooter(doc);
   doc.end();

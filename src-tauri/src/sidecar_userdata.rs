@@ -108,6 +108,7 @@ pub fn runtime_cache_env_map(root: &Path) -> HashMap<String, OsString> {
         ("AIMC_DISABLED_EXTRAS_FILE".into(), root.join("disabled-extras.json").into_os_string()),
         ("HF_HOME".into(), hf.as_os_str().to_os_string()),
         ("HF_HUB_CACHE".into(), hf.as_os_str().to_os_string()),
+        ("HF_TOKEN_PATH".into(), hf.join("token").into_os_string()),
         (
             "TRANSFORMERS_CACHE".into(),
             transformers.as_os_str().to_os_string(),
@@ -128,6 +129,13 @@ pub fn runtime_cache_env_map(root: &Path) -> HashMap<String, OsString> {
 pub fn apply_runtime_cache_env(cmd: &mut Command, root: &Path) {
     for (key, value) in runtime_cache_env_map(root) {
         cmd.env(key, value);
+    }
+    if user_cache_dir(root).join("huggingface").join("token").is_file() {
+        // An account connected in Studio takes precedence over ambient credentials.
+        // Let Hugging Face read the app-owned file without copying its secret here.
+        cmd.env_remove("HF_TOKEN")
+            .env_remove("HUGGING_FACE_HUB_TOKEN")
+            .env("HF_HUB_DISABLE_IMPLICIT_TOKEN", "0");
     }
 }
 
@@ -1005,16 +1013,60 @@ mod tests {
         let envs = runtime_cache_env_map(&root);
         assert_eq!(envs.get("PYTHONIOENCODING").unwrap(), "utf-8");
         let hf = PathBuf::from(envs.get("HF_HOME").unwrap());
+        let hf_token = PathBuf::from(envs.get("HF_TOKEN_PATH").unwrap());
         let pip = PathBuf::from(envs.get("PIP_CACHE_DIR").unwrap());
         let melband = PathBuf::from(envs.get("MELBAND_ROFORMER_MODELS_PATH").unwrap());
         let tmp = PathBuf::from(envs.get("TMPDIR").unwrap());
         assert_eq!(hf, root.join("cache/huggingface"));
+        assert_eq!(hf_token, hf.join("token"));
         assert_eq!(pip, root.join("cache/pip"));
         assert_eq!(melband, root.join("cache/melband"));
         assert_eq!(tmp, root.join("tmp"));
         assert!(hf.is_dir());
         assert!(tmp.is_dir());
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn runtime_cache_env_prefers_connected_account_without_reading_token() {
+        let root = tempfile::tempdir().unwrap();
+        let token_path = root.path().join("cache").join("huggingface").join("token");
+        fs::create_dir_all(token_path.parent().unwrap()).unwrap();
+        fs::write(&token_path, b"").unwrap();
+        let mut cmd = Command::new("python");
+        cmd.env("HF_TOKEN", "ambient-token")
+            .env("HUGGING_FACE_HUB_TOKEN", "legacy-ambient-token")
+            .env("HF_TOKEN_PATH", "other-token-file")
+            .env("HF_HUB_DISABLE_IMPLICIT_TOKEN", "1");
+
+        apply_runtime_cache_env(&mut cmd, root.path());
+
+        let envs: HashMap<OsString, Option<OsString>> = cmd.get_envs()
+            .map(|(key, value)| (key.to_os_string(), value.map(|value| value.to_os_string())))
+            .collect();
+        assert_eq!(envs.get(std::ffi::OsStr::new("HF_TOKEN")), Some(&None));
+        assert_eq!(envs.get(std::ffi::OsStr::new("HUGGING_FACE_HUB_TOKEN")), Some(&None));
+        assert_eq!(envs.get(std::ffi::OsStr::new("HF_TOKEN_PATH")), Some(&Some(token_path.into_os_string())));
+        assert_eq!(envs.get(std::ffi::OsStr::new("HF_HUB_DISABLE_IMPLICIT_TOKEN")), Some(&Some(OsString::from("0"))));
+    }
+
+    #[test]
+    fn runtime_cache_env_preserves_ambient_credentials_without_connected_account() {
+        let root = tempfile::tempdir().unwrap();
+        let mut cmd = Command::new("python");
+        cmd.env("HF_TOKEN", "ambient-token")
+            .env("HUGGING_FACE_HUB_TOKEN", "legacy-ambient-token")
+            .env("HF_HUB_DISABLE_IMPLICIT_TOKEN", "1");
+
+        apply_runtime_cache_env(&mut cmd, root.path());
+
+        let envs: HashMap<OsString, Option<OsString>> = cmd.get_envs()
+            .map(|(key, value)| (key.to_os_string(), value.map(|value| value.to_os_string())))
+            .collect();
+        assert_eq!(envs.get(std::ffi::OsStr::new("HF_TOKEN")), Some(&Some(OsString::from("ambient-token"))));
+        assert_eq!(envs.get(std::ffi::OsStr::new("HUGGING_FACE_HUB_TOKEN")), Some(&Some(OsString::from("legacy-ambient-token"))));
+        assert_eq!(envs.get(std::ffi::OsStr::new("HF_HUB_DISABLE_IMPLICIT_TOKEN")), Some(&Some(OsString::from("1"))));
+        assert_eq!(envs.get(std::ffi::OsStr::new("HF_TOKEN_PATH")), Some(&Some(root.path().join("cache").join("huggingface").join("token").into_os_string())));
     }
 
     #[test]

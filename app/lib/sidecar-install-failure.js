@@ -1,12 +1,13 @@
 /** Classify recorded installer output without treating account access as a retryable download. */
 export function describeSidecarInstallFailure(error) {
   const text = String(error || "");
-  if (/GatedRepoError|401 Unauthorized|403 Forbidden|Cannot access gated repo/i.test(text)) {
-    const model = text.match(/huggingface\.co\/([\w.-]+\/[\w.-]+)\/(?:resolve|tree)/)?.[1];
+  const huggingFaceDenied = /huggingface\.co/i.test(text) && /\b(?:401|403)\b/.test(text);
+  if (/GatedRepoError|Cannot access gated repo|Model access required/i.test(text) || huggingFaceDenied) {
+    const model = text.match(/huggingface\.co\/([\w.-]+\/[\w.-]+)/i)?.[1];
     return {
       kind: "model-access", retryable: false,
       actionUrl: `https://huggingface.co/${model || "black-forest-labs/FLUX.1-schnell"}`,
-      message: "Model access required: sign in to Hugging Face, accept the model's access conditions and connect that account before retrying. Auto Fail-Safe cannot grant account access.",
+      message: "Model access required: accept the model's conditions on Hugging Face, then open Plugins → Model download access and connect a read token from that account before retrying. Auto Fail-Safe cannot grant account access.",
     };
   }
   if (/Python\.h|Failed building wheel for fairseq|fairseq.*engine verification failed/i.test(text)) {

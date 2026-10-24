@@ -175,6 +175,13 @@ describe("sidecar-capabilities", () => {
     expect(formatSidecarExtraRowStatus({ available: false }, { error: "x" }).label).toBe("Failed");
   });
 
+  it.each(["rvc", "vocal-rvc", "diffsinger"])("shows an installed %s engine as needing its own voice", (id) => {
+    const row = { id, available: true, dependenciesInstalled: true, runtimeReady: false, models: {} };
+    expect(formatSidecarExtraRowStatus(row)).toMatchObject({ label: "Voice setup required", tone: "warn" });
+    expect(formatSidecarExtraRowStatus({ ...row, enabled: false }).label).toBe("Disabled");
+    expect(formatSidecarExtraRowStatus({ ...row, available: false, dependenciesInstalled: false }).label).toBe("Missing");
+  });
+
   it("maps install env and process chips", () => {
     expect(formatSidecarInstallEnvChip({ mode: "writable", message: "ok" })).toMatchObject({
       label: "Writable",

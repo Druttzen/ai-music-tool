@@ -44,11 +44,8 @@ def test_legacy_demucs_checkpoint_remains_supported(tmp_path, monkeypatch):
 
 def test_flux_install_downloads_diffusers_components_without_duplicate_original_weights(monkeypatch):
     from ai_sidecar import model_readiness
-    import types
     calls = []
-    fake = types.ModuleType("huggingface_hub")
-    fake.snapshot_download = lambda name, **kwargs: calls.append((name, kwargs))
-    monkeypatch.setitem(sys.modules, "huggingface_hub", fake)
+    monkeypatch.setattr(model_readiness, "_download_hf_snapshot", lambda name, **kwargs: calls.append((name, kwargs)))
     monkeypatch.setattr(model_readiness, "readiness", lambda cap: {"models": {"black-forest-labs/FLUX.1-schnell": False}, "offlineReady": True})
     model_readiness.provision("cover")
     patterns = calls[0][1]["allow_patterns"]

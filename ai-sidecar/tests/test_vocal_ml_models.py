@@ -1,5 +1,9 @@
 """Tests for optional RVC / DiffSinger configuration."""
 
+import json
+
+import pytest
+
 from ai_sidecar.vocal_ml_models import (
     diffsinger_configured,
     full_ml_vocal_models_available,
@@ -65,3 +69,34 @@ def test_registry_rvc_probe_is_package_not_model(monkeypatch):
 
     assert _probe_rvc() is True
     assert rvc_ready() is False
+
+
+@pytest.mark.parametrize("capability,tool,acoustic_exp", [
+    ("rvc", "vocal-rvc", None), ("diffsinger", "diffsinger", None),
+    ("diffsinger", "diffsinger", "voice_without_checkpoints"),
+])
+def test_installed_voice_engine_remains_available_without_a_ready_voice(monkeypatch, tmp_path, capability, tool, acoustic_exp):
+    from ai_sidecar import managed_tools
+    from ai_sidecar.registry import CAPABILITIES
+
+    monkeypatch.setenv("STUDIO_DATA_DIR", str(tmp_path))
+    for key in ("AIMC_DISABLED_EXTRAS_FILE", "AIMC_RVC_MODEL", "AIMC_RVC_MODELS_DIR", "AIMC_RVC_API_URL",
+                "AIMC_DIFFSINGER_CMD", "AIMC_DIFFSINGER_ARGV", "AIMC_DIFFSINGER_URL",
+                "AIMC_DIFFSINGER_ROOT", "AIMC_DIFFSINGER_ACOUSTIC_EXP", "AIMC_DIFFSINGER_VAR_EXP"):
+        monkeypatch.delenv(key, raising=False)
+    for path in managed_tools.required_files(tool):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"installed engine fixture")
+    (managed_tools.tool_root(tool) / "tool.json").write_text(
+        json.dumps({"owner": managed_tools.OWNER, "id": tool}), encoding="utf-8")
+    if acoustic_exp:
+        monkeypatch.setenv("AIMC_DIFFSINGER_ACOUSTIC_EXP", acoustic_exp)
+
+    row = next(spec for spec in CAPABILITIES if spec.id == capability).snapshot()
+
+    assert row["dependenciesInstalled"] is True
+    assert row["available"] is True
+    assert row["configured"] is bool(acoustic_exp)
+    assert row["runtimeReady"] is False
+    assert row["offlineReady"] is False
+    assert row["models"] == {}  # Installing again cannot select a custom voice.

@@ -23,7 +23,7 @@ Local FastAPI service for track analysis (librosa) and optional ML capabilities 
 - Optional **`generate`** extra: torch + audiocraft (MusicGen; CC-BY-NC weights)
   - Installer keeps shared `torch>=2.2` and installs `audiocraft` with `--no-deps` (upstream pins `torch==2.1.0`).
 - Optional **`vocal` / `vocal-ml` / `vocal-rvc`** extras: scipy → torch vocal stack → RVC
-- **Packaged Studio:** Addons **Install** can bootstrap a writable venv next to the app (`{install}/data/sidecar`) from bundled package sources when system Python 3.10–3.12 is available; the Studio then spawns that venv instead of the frozen binary.
+- **Packaged Studio:** **Plugins → Install/Repair** installs optional dependencies and prepares model files in Studio's writable data folder. A Windows installation in Program Files normally uses `%LOCALAPPDATA%\com.djmad.aimusiccreator.studio\sidecar`. See [managed tools](../docs/managed-tools.md) for runtime locations and platform requirements.
 - **ffmpeg** on PATH for MP3/M4A uploads (WAV works without it). Windows: `winget install Gyan.FFmpeg`
 - **yt-dlp** on PATH for YouTube audio sonic analysis (`POST /youtube/sonic-signature`). Windows: `winget install yt-dlp.yt-dlp` or `pip install yt-dlp` in the sidecar venv
 
@@ -136,11 +136,16 @@ a JSON/brief with instrumental timing, lyrics, Voice Character traits, and mix t
 **Vocal DSP v1** (`npm run sidecar:vocal`) adds scipy-powered guide conversion
 (pitch shift + presence EQ) and lyrics-only synthesis from section timing.
 
-**Vocal ML models (RVC / DiffSinger)** are user-provided and configured via environment variables:
+**Vocal ML models (RVC / DiffSinger)** are user-provided.
+
+In packaged Studio, install the engines from **Plugins** first, then follow the [managed RVC and DiffSinger voice setup instructions](../docs/managed-tools.md). **Voice setup required** means the engine is installed but compatible voice checkpoints still need configuration. RVC needs a voice `.pth` (and optional `.index`); Studio's note-based DiffSinger synthesis needs acoustic, variance and vocoder checkpoints. The managed DiffSinger setup uses `addons/diffsinger/voice.json` to select its experiment folders.
+
+For checkout or custom engine integrations, use the following environment settings:
 
 | Variable | Purpose |
 |----------|---------|
 | `AIMC_RVC_MODEL` | Path to an RVC `.pth` model (with optional `AIMC_RVC_INDEX`) |
+| `AIMC_RVC_MODELS_DIR` | Folder searched recursively for a nonempty `.pth` when `AIMC_RVC_MODEL` is unset |
 | `AIMC_RVC_API_URL` | External RVC API server (e.g. `http://127.0.0.1:5050` from `python -m rvc_python api`) |
 | `AIMC_DIFFSINGER_ROOT` | Path to a cloned [OpenVPI DiffSinger](https://github.com/openvpi/DiffSinger) repo |
 | `AIMC_DIFFSINGER_VAR_EXP` | Variance checkpoint folder name under `checkpoints/` (pitch/duration from notes) |
@@ -150,7 +155,7 @@ a JSON/brief with instrumental timing, lyrics, Voice Character traits, and mix t
 | `AIMC_DIFFSINGER_CMD` | Optional CLI bridge (`ai-sidecar/scripts/diffsinger_bridge_example.py`) |
 | `AIMC_DIFFSINGER_URL` | HTTP DiffSinger service exposing `POST /synthesize` |
 
-OpenVPI setup (one-time):
+Custom OpenVPI checkout setup (one-time):
 
 ```bash
 git clone https://github.com/openvpi/DiffSinger.git
@@ -248,7 +253,7 @@ AIMC_SIDECAR_TOKEN=your-token python -m ai_sidecar.mcp_stdio
 Set `AIMC_SIDECAR_TOKEN` in the environment when the sidecar was started with a token.
 
 
-### Addon activation and offline model setup
+## Addon activation and offline model setup
 
 Removing an addon in Studio deactivates it. Shared Python libraries and cached
 weights are retained so other addons and base audio analysis keep working.
@@ -264,12 +269,21 @@ quality guarantee. An external HTTP engine is not proof of offline readiness.
 
 Install/Repair and the checkout install scripts provision weights explicitly.
 Health probes never load model weights or download files. Runtime Hugging Face
-requests default to offline operation. Custom RVC/DiffSinger voice models still
-require user configuration. For a manual repair:
+requests default to offline operation. Completed cached models are reused, including
+the shared FLUX model used by `cover` and `cover-ref`. Custom RVC/DiffSinger voice
+models still require user configuration; an installed engine alone does not mean
+the voice is ready or available offline. For a manual repair from the sidecar's
+Python environment:
 
 ```powershell
 python -m ai_sidecar.model_readiness --provision generate
 ```
+
+### FLUX setup: 401 Unauthorized or GatedRepoError
+
+Both album-cover addons use the gated [official FLUX.1-schnell model](https://huggingface.co/black-forest-labs/FLUX.1-schnell). Sign in to Hugging Face and accept its access conditions, then open **Plugins → Model download access** in Studio and connect a read token from the same account with permission to download the model. Retry setup for the failed addon.
+
+Studio stores the token in its app-owned `sidecar/cache/huggingface/token` file. A connected Studio token takes precedence over inherited `HF_TOKEN` or `HUGGING_FACE_HUB_TOKEN` credentials for managed sidecar operations. Completed cached model files do not need another download. See the [model access and voice setup guide](../docs/managed-tools.md).
 
 Preferred DiffSinger CLI configuration (in `.env.vocal`):
 
@@ -280,5 +294,5 @@ AIMC_DIFFSINGER_ARGV=["C:\\Program Files\\Python\\python.exe", "F:\\Voice Models
 Legacy command strings use Windows command-line parsing on Windows and POSIX
 shell quoting on other platforms. The process always runs without a shell.
 All local model operations share a resource lock; completed operations release
-cached models. Small genre/image analyses use CPU. GPU admission checks available
+loaded models from memory. Small genre/image analyses use CPU. GPU admission checks available
 VRAM and leaves external ACE-Step processes under their original ownership.

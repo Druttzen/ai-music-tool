@@ -1,6 +1,6 @@
 # AI Music Creator — Prompt Control Room
 
-**Version 0.50.74** — published installers are listed on the [release page](https://github.com/Druttzen/ai-music-tool/releases).
+**Version 0.50.75** — published installers are listed on the [release page](https://github.com/Druttzen/ai-music-tool/releases).
 
 A Next.js app for building dense, reproducible prompts for AI music workflows (especially **Suno-like** layouts): genres, grooves, sounds, lyric direction, presets, optional reference analyzers, and export blocks that respect **Style** / **Lyrics** field limits. Ships as a static web app and a **Tauri** desktop build with native DSP export and Python sidecar integration. Electron packaging is **retired** — see [docs/desktop.md](docs/desktop.md).
 
@@ -19,6 +19,18 @@ The product boundary is audio and music. Canvas, MusicGen, ACE-Step and other op
 - **Review fixes included:** project recovery, internal plugin lifecycle, native DSP corrections, log redaction, safe maintenance commands and MusicGen provisioning. Dependency audit is clean at release preparation; see [review report](docs/repository-review-fixes-2026-10-11.md).
 
 See [desktop builds and updating](docs/desktop.md) and [internal plugin installation policy](docs/internal-plugin-installation-policy.md).
+
+## Plugin setup and model access
+
+Use **Plugins → Install/Repair** to install optional engines and prepare their model files. **RVC voice conversion** and **DiffSinger / OpenVPI** need compatible voice checkpoints after engine installation. **Voice setup required** means the engine is installed and a voice still needs configuration; follow the [managed tools and voice setup guide](docs/managed-tools.md).
+
+**Album cover (FLUX text)** and **Album cover from image (FLUX img2img)** share the gated [official FLUX.1-schnell model](https://huggingface.co/black-forest-labs/FLUX.1-schnell). If setup reports **401 Unauthorized**, **GatedRepoError**, or **Model access required**:
+
+1. Sign in to Hugging Face and accept the conditions on that model page.
+2. Open **Plugins → Model download access** and connect a read token from the same account with permission to download the model.
+3. Retry setup for the failed album-cover addon.
+
+Studio saves the token in its own sidecar cache; a token connected in Studio takes precedence over inherited Hugging Face credentials. Completed cached models are reused, including between the two FLUX addons. Install/Repair prepares model files before offline use; health checks never download them. Engine installation and offline model readiness are shown separately.
 
 ## Historical release highlights
 
