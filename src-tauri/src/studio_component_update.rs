@@ -10,7 +10,6 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
 use crate::app_layout;
-use crate::canvas_handoff::refresh_canvas_addon_blocking;
 use crate::sidecar_extra_install::{known_extra_ids, upgrade_one_sidecar_extra};
 use crate::sidecar_manager::SidecarManager;
 use crate::sidecar_tools::refresh_sidecar_toolchain;
@@ -86,12 +85,6 @@ pub(crate) fn extras_from_sidecar_health(health: &serde_json::Value) -> Vec<Stri
         ("generateAvailable", "generate"),
         ("genre_available", "classify"),
         ("genreAvailable", "classify"),
-        ("vision_available", "vision"),
-        ("visionAvailable", "vision"),
-        ("cover_available", "cover"),
-        ("coverAvailable", "cover"),
-        ("cover_ref_available", "cover-ref"),
-        ("coverRefAvailable", "cover-ref"),
         ("vocal_ml_available", "vocal"),
         ("vocalMlAvailable", "vocal"),
         ("vocal_rvc_available", "vocal-rvc"),
@@ -178,6 +171,12 @@ pub fn extract_zip_archive(zip_path: &Path, dest: &Path) -> Result<(), String> {
         let mut outfile = fs::File::create(&out).map_err(|err| format!("zip write: {err}"))?;
         io::copy(&mut entry, &mut outfile).map_err(|err| format!("zip copy: {err}"))?;
         outfile.flush().map_err(|err| format!("zip flush: {err}"))?;
+        #[cfg(unix)]
+        if let Some(mode) = entry.unix_mode() {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&out, fs::Permissions::from_mode(mode & 0o777))
+                .map_err(|err| format!("zip permissions: {err}"))?;
+        }
     }
     Ok(())
 }
@@ -306,26 +305,6 @@ fn update_components_blocking(
             message: format!("Sidecar package unchanged ({err})"),
         }),
     }
-
-    emit_progress_pct(
-        &app,
-        "canvas",
-        "canvas",
-        "Refreshing Canvas addon…",
-        Some(28),
-    );
-    let canvas = refresh_canvas_addon_blocking();
-    components.push(ComponentUpdateItem {
-        kind: "canvas".to_string(),
-        id: "canvas".to_string(),
-        ok: canvas.ok,
-        skipped: canvas.mode.as_deref() == Some("skipped"),
-        message: canvas
-            .error
-            .clone()
-            .or(canvas.mode.clone())
-            .unwrap_or_else(|| "Canvas checked".to_string()),
-    });
 
     emit_progress_pct(
         &app,
@@ -597,14 +576,14 @@ mod tests {
                 { "id": "rvc", "available": true },
                 { "id": "vocal_ml", "available": true },
                 { "id": "vocal-ml", "available": true },
-                { "id": "vision", "available": false }
+                { "id": "vision", "available": true }
             ]
         });
         let ids = extras_from_sidecar_health(&health);
         assert!(ids.contains(&"stems".to_string()));
         assert!(ids.contains(&"classify".to_string()));
-        assert!(ids.contains(&"cover-ref".to_string()));
-        assert!(ids.contains(&"cover".to_string()));
+        assert!(!ids.contains(&"cover-ref".to_string()));
+        assert!(!ids.contains(&"cover".to_string()));
         assert!(ids.contains(&"vocal-rvc".to_string()));
         assert!(ids.contains(&"vocal".to_string()));
         assert!(ids.contains(&"vocal-ml".to_string()));
@@ -620,7 +599,7 @@ mod tests {
         assert_eq!(normalize_extra_id("vocal-ml").as_deref(), Some("vocal-ml"));
         assert_eq!(
             normalize_extra_id("cover_ref").as_deref(),
-            Some("cover-ref")
+            None
         );
         assert_eq!(normalize_extra_id("nope"), None);
     }

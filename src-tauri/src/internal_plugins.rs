@@ -19,7 +19,7 @@ pub(crate) fn run_plugin_module(app: &AppHandle, module: &str, args: &[&str]) ->
           Ok(if args.first() == Some(&"deactivate") {
               format!("Internal {id} deactivated; cached files preserved")
           } else if id == "diffsinger" {
-            "DiffSinger engine installed. Add your acoustic, variance and vocoder voice checkpoints to enable synthesis.".into()
+            "DiffSinger engine and default singing voice are ready.".into()
         } else { format!("Internal {id} setup completed") })
     }
     else { Err(String::from_utf8_lossy(&output.stderr).lines().rev().take(12).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\n")) }

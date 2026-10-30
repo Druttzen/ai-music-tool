@@ -24,17 +24,17 @@ it("observes installation output before invoke, filters the addon and retains er
 });
 
 it.each(["returned", "rejected"])("keeps gated %s diagnostics while showing actionable process guidance", async (mode) => {
-  const error = "Offline model setup failed: HTTPStatusError: Client error '401 Unauthorized' for url 'https://huggingface.co/black-forest-labs/FLUX.1-schnell/resolve/main/scheduler/scheduler_config.json'";
+  const error = "Offline model setup failed: HTTPStatusError: Client error '401 Unauthorized' for url 'https://huggingface.co/owner/audio-model/resolve/main/scheduler/scheduler_config.json'";
   const unlisten = vi.fn();
   vi.stubGlobal("window", { __TAURI__: {
     event: { listen: vi.fn(async () => unlisten) },
     core: { invoke: vi.fn(async () => {
       if (mode === "rejected") throw error;
-      return { ok: false, extraId: "cover-ref", error };
+      return { ok: false, extraId: "classify", error };
     }) },
   } });
-  const result = await installSidecarExtra("cover-ref");
-  expect(result).toMatchObject({ ok: false, extraId: "cover-ref", error });
+  const result = await installSidecarExtra("classify");
+  expect(result).toMatchObject({ ok: false, extraId: "classify", error });
   expect(getProcesses().at(-1)).toMatchObject({ state: "error", detail: formatSidecarExtraInstallStatus(result) });
   expect(getProcesses().at(-1).detail).toContain("Plugins → Model download access");
   expect(getProcesses().at(-1).detail).not.toContain("HTTPStatusError");

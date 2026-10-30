@@ -53,12 +53,6 @@ export type Body_analyze_analyze_post = {
   "file": string;
 };
 
-export type Body_analyze_image_analyze_image_post = {
-  "caption"?: boolean;
-  "clip_tags"?: boolean;
-  "file": string;
-};
-
 export type Body_enqueue_generate_drafts_generate_drafts_jobs_post = {
   "candidate_count"?: number;
   "cfg_coef"?: number;
@@ -83,16 +77,6 @@ export type Body_enqueue_generate_melody_generate_melody_jobs_post = {
   "temperature"?: number | null;
   "top_k"?: number | null;
   "top_p"?: number | null;
-};
-
-export type Body_generate_cover_ref_cover_ref_post = {
-  "height"?: number;
-  "image": string;
-  "num_inference_steps"?: number;
-  "prompt": string;
-  "seed"?: number | null;
-  "strength"?: number;
-  "width"?: number;
 };
 
 export type Body_generate_music_with_melody_generate_melody_post = {
@@ -188,14 +172,6 @@ export type CompositionPlan = {
   "vocal_language": string;
 };
 
-export type CoverRequest = {
-  "height"?: number;
-  "num_inference_steps"?: number;
-  "prompt": string;
-  "seed"?: number | null;
-  "width"?: number;
-};
-
 export type DeviceInfo = {
   "backend": string;
   "cuda_version"?: string | null;
@@ -286,8 +262,6 @@ export type HTTPValidationError = {
 export type Health = {
   "acestep_available"?: boolean;
   "capabilities"?: Array<CapabilityContract> | null;
-  "cover_available"?: boolean;
-  "cover_ref_available"?: boolean;
   "device": string;
   "device_info"?: DeviceInfo | null;
   "fix_push_available"?: boolean;
@@ -301,7 +275,6 @@ export type Health = {
   "stems_available": boolean;
   "stems_melband_available"?: boolean;
   "version": string;
-  "vision_available": boolean;
   "vocal_diffsinger_available": boolean;
   "vocal_embed_plan_available": boolean;
   "vocal_ml_available": boolean;
@@ -309,14 +282,6 @@ export type Health = {
   "vocal_rvc_available": boolean;
   "vocal_synthesis_available": boolean;
   "vocal_transform_available"?: boolean;
-};
-
-export type ImageAnalysis = {
-  "caption"?: string | null;
-  "caption_model"?: string | null;
-  "clip_model"?: string | null;
-  "clip_tags"?: Array<GenrePrediction> | null;
-  "device": string;
 };
 
 export type JobCancelResponse = {

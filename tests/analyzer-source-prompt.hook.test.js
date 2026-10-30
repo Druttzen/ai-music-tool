@@ -12,10 +12,10 @@ it("keeps actual analyzer style tags when the main pipeline uses summary-only re
   expect(result.current.sourcePrompt).toBe("Techno, 140 BPM, Sub bass, Instrumental");
 });
 
-it("updates edited image tags and never emits a literal undefined token", () => {
+it("ignores legacy stored image analysis in music prompt generation", () => {
   expect(buildUsableAnalyzerStylePrompt({ summary: "Only summary" }, null)).toBe("");
   const { result, rerender } = renderHook(({ imageAnalysis }) => usePipelineInput({ ...DEFAULT_STATE, audioAnalysis: null, imageAnalysis }), { initialProps: { imageAnalysis: { summary: "Art", suggestedGenres: ["Ambient"], visualMood: "Dreamy" } } });
-  expect(result.current.sourcePrompt).toBe("Ambient, Dreamy");
+  expect(result.current.sourcePrompt).toBe("");
   rerender({ imageAnalysis: { summary: "Art", suggestedGenres: ["House"], visualMood: "Warm" } });
-  expect(result.current.sourcePrompt).toBe("House, Warm");
+  expect(result.current.sourcePrompt).toBe("");
 });

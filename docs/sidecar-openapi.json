@@ -296,30 +296,6 @@
         "title": "Body_analyze_analyze_post",
         "type": "object"
       },
-      "Body_analyze_image_analyze_image_post": {
-        "properties": {
-          "caption": {
-            "default": true,
-            "title": "Caption",
-            "type": "boolean"
-          },
-          "clip_tags": {
-            "default": true,
-            "title": "Clip Tags",
-            "type": "boolean"
-          },
-          "file": {
-            "contentMediaType": "application/octet-stream",
-            "title": "File",
-            "type": "string"
-          }
-        },
-        "required": [
-          "file"
-        ],
-        "title": "Body_analyze_image_analyze_image_post",
-        "type": "object"
-      },
       "Body_enqueue_generate_drafts_generate_drafts_jobs_post": {
         "properties": {
           "candidate_count": {
@@ -498,56 +474,6 @@
           "melody"
         ],
         "title": "Body_enqueue_generate_melody_generate_melody_jobs_post",
-        "type": "object"
-      },
-      "Body_generate_cover_ref_cover_ref_post": {
-        "properties": {
-          "height": {
-            "default": 1024,
-            "title": "Height",
-            "type": "integer"
-          },
-          "image": {
-            "contentMediaType": "application/octet-stream",
-            "title": "Image",
-            "type": "string"
-          },
-          "num_inference_steps": {
-            "default": 4,
-            "title": "Num Inference Steps",
-            "type": "integer"
-          },
-          "prompt": {
-            "title": "Prompt",
-            "type": "string"
-          },
-          "seed": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Seed"
-          },
-          "strength": {
-            "default": 0.55,
-            "title": "Strength",
-            "type": "number"
-          },
-          "width": {
-            "default": 1024,
-            "title": "Width",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "prompt",
-          "image"
-        ],
-        "title": "Body_generate_cover_ref_cover_ref_post",
         "type": "object"
       },
       "Body_generate_music_with_melody_generate_melody_post": {
@@ -1091,45 +1017,6 @@
         "title": "CompositionPlan",
         "type": "object"
       },
-      "CoverRequest": {
-        "properties": {
-          "height": {
-            "default": 1024,
-            "title": "Height",
-            "type": "integer"
-          },
-          "num_inference_steps": {
-            "default": 4,
-            "title": "Num Inference Steps",
-            "type": "integer"
-          },
-          "prompt": {
-            "title": "Prompt",
-            "type": "string"
-          },
-          "seed": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Seed"
-          },
-          "width": {
-            "default": 1024,
-            "title": "Width",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "prompt"
-        ],
-        "title": "CoverRequest",
-        "type": "object"
-      },
       "DeviceInfo": {
         "properties": {
           "backend": {
@@ -1663,16 +1550,6 @@
             ],
             "title": "Capabilities"
           },
-          "cover_available": {
-            "default": false,
-            "title": "Cover Available",
-            "type": "boolean"
-          },
-          "cover_ref_available": {
-            "default": false,
-            "title": "Cover Ref Available",
-            "type": "boolean"
-          },
           "device": {
             "title": "Device",
             "type": "string"
@@ -1744,10 +1621,6 @@
             "title": "Version",
             "type": "string"
           },
-          "vision_available": {
-            "title": "Vision Available",
-            "type": "boolean"
-          },
           "vocal_diffsinger_available": {
             "title": "Vocal Diffsinger Available",
             "type": "boolean"
@@ -1784,7 +1657,6 @@
           "version",
           "stems_available",
           "genre_available",
-          "vision_available",
           "vocal_embed_plan_available",
           "vocal_synthesis_available",
           "vocal_ml_available",
@@ -1794,66 +1666,6 @@
           "generate_available"
         ],
         "title": "Health",
-        "type": "object"
-      },
-      "ImageAnalysis": {
-        "properties": {
-          "caption": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Caption"
-          },
-          "caption_model": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Caption Model"
-          },
-          "clip_model": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Clip Model"
-          },
-          "clip_tags": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/GenrePrediction"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Clip Tags"
-          },
-          "device": {
-            "title": "Device",
-            "type": "string"
-          }
-        },
-        "required": [
-          "device"
-        ],
-        "title": "ImageAnalysis",
         "type": "object"
       },
       "JobCancelResponse": {
@@ -3029,119 +2841,6 @@
           }
         },
         "summary": "Analyze"
-      }
-    },
-    "/analyze-image": {
-      "post": {
-        "description": "Optional BLIP captioning + CLIP tags when the vision extra is installed.",
-        "operationId": "analyze_image_analyze_image_post",
-        "requestBody": {
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "$ref": "#/components/schemas/Body_analyze_image_analyze_image_post"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ImageAnalysis"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Analyze Image"
-      }
-    },
-    "/cover": {
-      "post": {
-        "description": "Optional FLUX text→album cover (requires `cover` extra).",
-        "operationId": "generate_cover_cover_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CoverRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Generate Cover"
-      }
-    },
-    "/cover-ref": {
-      "post": {
-        "description": "Optional FLUX img2img cover from a reference image (requires `cover-ref` extra).",
-        "operationId": "generate_cover_ref_cover_ref_post",
-        "requestBody": {
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "$ref": "#/components/schemas/Body_generate_cover_ref_cover_ref_post"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Generate Cover Ref"
       }
     },
     "/dev-session/ping": {

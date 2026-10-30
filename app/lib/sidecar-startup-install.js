@@ -1,5 +1,5 @@
 /**
- * Startup auto-install planner: missing extras + Canvas, progress/ETA/size.
+ * Optional audio extra planner with progress, ETA and size estimates.
  */
 import { listSidecarCapabilityRows } from "./sidecar-capabilities";
 import { isSidecarExtraAllowlisted, normalizeSidecarExtraId } from "./sidecar-extra-install-client";
@@ -20,11 +20,6 @@ export const STARTUP_INSTALL_SPECS = {
     title: "Genre classifier",
     estimatedBytes: 400 * MB,
     typicalMs: 180_000,
-  },
-  vision: {
-    title: "Image caption / CLIP",
-    estimatedBytes: 1.5 * GB,
-    typicalMs: 480_000,
   },
   stems: {
     title: "Demucs stem separation",
@@ -51,35 +46,16 @@ export const STARTUP_INSTALL_SPECS = {
     estimatedBytes: 1.5 * GB,
     typicalMs: 600_000,
   },
-  cover: {
-    title: "Album cover (FLUX text)",
-    estimatedBytes: 8 * GB,
-    typicalMs: 1_200_000,
-  },
-  "cover-ref": {
-    title: "Album cover from image",
-    estimatedBytes: 2.5 * GB,
-    typicalMs: 600_000,
-  },
-  canvas: {
-    title: "AI Canvas Tool",
-    estimatedBytes: 150 * MB,
-    typicalMs: 120_000,
-  },
 };
 
 /** Smaller extras first so something useful lands before multi-GB models. */
 export const STARTUP_INSTALL_ORDER = [
   "vocal",
   "classify",
-  "vision",
   "stems",
   "generate",
   "vocal-ml",
   "vocal-rvc",
-  "cover",
-  "cover-ref",
-  "canvas",
 ];
 
 /**
@@ -113,14 +89,13 @@ export function listMissingSidecarExtrasForInstall(health) {
 
 /**
  * @param {{ extraId: string, title: string }[]} missingExtras
- * @param {{ canvasInstalled?: boolean, includeCanvas?: boolean }} [opts]
  */
-export function buildStartupInstallJobs(missingExtras, opts = {}) {
+export function buildStartupInstallJobs(missingExtras) {
   const byId = new Map((missingExtras || []).map((row) => [row.extraId, row]));
   const jobs = [];
   const pushExtra = (id) => {
     const hit = byId.get(id);
-    if (!hit) return;
+    if (!hit || !isSidecarExtraAllowlisted(id)) return;
     const spec = STARTUP_INSTALL_SPECS[id] || {
       title: hit.title,
       estimatedBytes: 500 * MB,
@@ -137,19 +112,6 @@ export function buildStartupInstallJobs(missingExtras, opts = {}) {
   };
 
   for (const id of STARTUP_INSTALL_ORDER) {
-    if (id === "canvas") {
-      if (opts.includeCanvas && opts.canvasInstalled === false) {
-        const spec = STARTUP_INSTALL_SPECS.canvas;
-        jobs.push({
-          id: "canvas",
-          kind: "canvas",
-          title: spec.title,
-          estimatedBytes: spec.estimatedBytes,
-          typicalMs: spec.typicalMs,
-        });
-      }
-      continue;
-    }
     pushExtra(id);
   }
   for (const leftover of byId.values()) {

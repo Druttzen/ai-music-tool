@@ -7,7 +7,7 @@ import { renderToString } from "react-dom/server";
 import { createElement } from "react";
 import { useDesktopHost } from "../app/hooks/use-desktop-host.js";
 
-vi.mock("../app/lib/canvas-addon-client.js", () => ({
+vi.mock("../app/lib/desktop-addon-host.js", () => ({
   isDesktopAddonHost: vi.fn(() => true),
 }));
 

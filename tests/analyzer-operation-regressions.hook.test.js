@@ -96,15 +96,10 @@ describe("analyzer source ownership", () => {
     expect(result.current.audioAnalysis.fileName).toBe("new-project.wav");
   });
 
-  it("reset discards a late decoded image", async () => {
-    const images = [];
-    vi.stubGlobal("Image", class { constructor() { this.width = this.height = 160; images.push(this); } set src(_url) {} });
+  it("rejects legacy image actions without starting an image engine", async () => {
     const { result } = mount();
-    result.current.canvasRef.current = { getContext: () => ({ drawImage() {}, getImageData: () => ({ data: new Uint8ClampedArray([255, 0, 0, 255]) }) }) };
-    let work;
-    act(() => { work = result.current.analyzeImageFile(new File(["png"], "late.png")); });
-    act(() => result.current.resetAnalyzers());
-    await act(async () => { images[0].onload(); await work; });
+    await expect(result.current.analyzeImageFile(new File(["png"], "image.png"))).rejects.toThrow("ai-pic-studio");
+    await expect(result.current.applyImageToSunoStyle()).rejects.toThrow("ai-pic-studio");
     expect(result.current.imageAnalysis).toBeNull();
     expect(result.current.imagePreview).toBeNull();
   });

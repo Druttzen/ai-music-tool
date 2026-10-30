@@ -23,7 +23,7 @@ describe("buildUsableAnalyzerStylePrompt", () => {
     );
     expect(out).toContain("Techno");
     expect(out).toContain("128 BPM");
-    expect(out).toContain("neon night");
+    expect(out).not.toContain("neon night");
     expect(out).not.toContain("File:");
     expect(out).not.toContain("Music direction");
     expect(out).not.toContain("AUDIO STYLE");

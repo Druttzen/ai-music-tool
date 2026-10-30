@@ -345,7 +345,7 @@ export type SidecarVocalEmbedPlanResponse = SidecarContracts.VocalEmbedPlanRespo
 
 export type SidecarOpenVpiStatus = SidecarContracts.OpenVpiStatus;
 
-export type SidecarImageAnalysis = SidecarContracts.ImageAnalysis;
+
 
 export type SidecarVocalModelStatus = SidecarContracts.VocalModelStatus;
 
@@ -461,39 +461,7 @@ export async function analyzeAudioViaSidecar(
   });
 }
 
-/**
- * POST image bytes to /analyze-image (optional BLIP caption when vision extra is installed).
- */
-export async function analyzeImageViaSidecar(
-  file: Blob,
-  fileName = "image",
-  opts: { caption?: boolean } = {},
-): Promise<SidecarImageAnalysis> {
-  return runProcess("AI image analysis", async () => {
-    const form = new FormData();
-    form.append("file", file, fileName);
-    form.append("caption", opts.caption === false ? "false" : "true");
 
-    const res = await fetch(`${sidecarBaseUrl()}/analyze-image`, {
-      method: "POST",
-      headers: await sidecarAuthHeaders(),
-      body: form,
-    });
-
-    if (!res.ok) {
-      let detail = "";
-      try {
-        const body = await res.json();
-        detail = body?.detail ?? JSON.stringify(body);
-      } catch {
-        detail = await res.text();
-      }
-      throw new Error(detail || `sidecar image analyze failed (${res.status})`);
-    }
-
-    return res.json() as Promise<SidecarImageAnalysis>;
-  });
-}
 
 async function readSidecarError(res: Response, fallback: string): Promise<never> {
   let detail = "";
@@ -880,112 +848,6 @@ export async function transformVocalsViaSidecar(options: {
     }
 
     return { remixBlob, vocalsBlob, mode, jobId };
-  });
-}
-
-/**
- * POST text prompt to /cover (optional FLUX when cover extra is installed).
- */
-export async function generateCoverViaSidecar(options: {
-  prompt: string;
-  width?: number;
-  height?: number;
-  seed?: number | null;
-  numInferenceSteps?: number;
-  signal?: AbortSignal;
-}): Promise<{ blob: Blob; model: string | null; mode: string | null; width: number | null; height: number | null }> {
-  return runProcess("Cover generation", async () => {
-    const res = await fetch(`${sidecarBaseUrl()}/cover`, {
-      method: "POST",
-      headers: await sidecarAuthHeaders({ "Content-Type": "application/json" }),
-      body: JSON.stringify({
-        prompt: options.prompt,
-        width: options.width ?? 1024,
-        height: options.height ?? 1024,
-        seed: options.seed ?? null,
-        num_inference_steps: options.numInferenceSteps ?? 4,
-      }),
-      signal: options.signal,
-    });
-
-    if (!res.ok) {
-      let detail = "";
-      try {
-        const body = await res.json();
-        detail = body?.detail ?? JSON.stringify(body);
-      } catch {
-        detail = await res.text();
-      }
-      throw new Error(detail || `sidecar cover failed (${res.status})`);
-    }
-
-    return {
-      blob: await res.blob(),
-      model: res.headers.get("X-Cover-Model"),
-      mode: res.headers.get("X-Cover-Mode"),
-      width: Number(res.headers.get("X-Cover-Width") || options.width || 1024) || null,
-      height: Number(res.headers.get("X-Cover-Height") || options.height || 1024) || null,
-    };
-  });
-}
-
-/**
- * POST reference image + prompt to /cover-ref (optional FLUX img2img).
- */
-export async function generateCoverRefViaSidecar(options: {
-  prompt: string;
-  image: Blob;
-  imageName?: string;
-  strength?: number;
-  width?: number;
-  height?: number;
-  seed?: number | null;
-  numInferenceSteps?: number;
-  signal?: AbortSignal;
-}): Promise<{
-  blob: Blob;
-  model: string | null;
-  mode: string | null;
-  strength: number | null;
-  width: number | null;
-  height: number | null;
-}> {
-  return runProcess("Cover from reference", async () => {
-    const form = new FormData();
-    form.append("prompt", options.prompt);
-    form.append("strength", String(options.strength ?? 0.55));
-    form.append("width", String(options.width ?? 1024));
-    form.append("height", String(options.height ?? 1024));
-    form.append("num_inference_steps", String(options.numInferenceSteps ?? 4));
-    if (options.seed != null) form.append("seed", String(options.seed));
-    form.append("image", options.image, options.imageName || "reference.png");
-
-    const res = await fetch(`${sidecarBaseUrl()}/cover-ref`, {
-      method: "POST",
-      headers: await sidecarAuthHeaders(),
-      body: form,
-      signal: options.signal,
-    });
-
-    if (!res.ok) {
-      let detail = "";
-      try {
-        const body = await res.json();
-        detail = body?.detail ?? JSON.stringify(body);
-      } catch {
-        detail = await res.text();
-      }
-      throw new Error(detail || `sidecar cover-ref failed (${res.status})`);
-    }
-
-    return {
-      blob: await res.blob(),
-      model: res.headers.get("X-Cover-Model"),
-      mode: res.headers.get("X-Cover-Mode"),
-      strength: Number(res.headers.get("X-Cover-Strength") || options.strength || 0.55) || null,
-      width: Number(res.headers.get("X-Cover-Width") || options.width || 1024) || null,
-      height: Number(res.headers.get("X-Cover-Height") || options.height || 1024) || null,
-    };
   });
 }
 

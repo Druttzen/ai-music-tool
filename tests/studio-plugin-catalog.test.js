@@ -52,7 +52,7 @@ describe("studio-plugin-catalog", () => {
     expect(rows.find((row) => row.id === "stems")?.available).toBe(true);
     expect(rows.find((row) => row.id === "stems")?.tasks).toEqual(["separate"]);
     expect(rows.find((row) => row.id === "generate")?.available).toBe(false);
-    expect(rows.find((row) => row.id === "vision")?.available).toBe(false);
+    expect(rows.find((row) => row.id === "vision")).toBeUndefined();
   });
 
   it("parses Tauri pip-progress events and estimates row percent", () => {

@@ -11,15 +11,7 @@ import {
   useProjectWorkspaceAnalyzerState,
 } from "../context/project-workspace-context";
 import { GuidedFocusPanel } from "./guided-focus-panel";
-import {
-  CANVAS_ADDON,
-  CANVAS_DESKTOP_REQUIRED,
-  formatCanvasInstallStatus,
-  getCanvasAddonStatus,
-  installCanvasAddon,
-  launchCanvasAddon,
-  uninstallCanvasAddon,
-} from "../lib/canvas-addon-client";
+
 import { fetchSidecarHealth } from "../lib/sidecar-bridge";
 import {
   formatSidecarDeviceSummary,
@@ -78,7 +70,7 @@ export function AddonsPanel() {
   const { setStatusWithTime, refreshSidecarCapabilities } = useProjectWorkspaceActions();
   const { sidecarAiStatus } = useProjectWorkspaceAnalyzerState();
   const desktop = useDesktopHost();
-  const [canvasStatus, setCanvasStatus] = useState({ ...CANVAS_ADDON, installed: false });
+
   const [capabilityRows, setCapabilityRows] = useState(() => listStudioPluginCatalog(null));
   const [deviceSummary, setDeviceSummary] = useState("");
   const [capabilityCounts, setCapabilityCounts] = useState({ available: 0, total: 0 });
@@ -95,13 +87,7 @@ export function AddonsPanel() {
     /** @type {{ extraId: string, line: string, parsedBytes: number|null }|null} */ (null),
   );
 
-  const refreshCanvas = useCallback(async () => {
-    try {
-      setCanvasStatus(await getCanvasAddonStatus());
-    } catch {
-      setCanvasStatus({ ...CANVAS_ADDON, installed: false });
-    }
-  }, []);
+
 
   const refreshExtras = useCallback(async () => {
     let installed = [];
@@ -149,12 +135,11 @@ export function AddonsPanel() {
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      void refreshCanvas();
       void refreshExtras();
       void refreshInstallEnv();
     }, 0);
     return () => clearTimeout(timer);
-  }, [refreshCanvas, refreshExtras, refreshInstallEnv]);
+  }, [refreshExtras, refreshInstallEnv]);
 
   useEffect(() => {
     if (sidecarAiStatus !== "ready") return undefined;
@@ -170,11 +155,10 @@ export function AddonsPanel() {
       if (repairedId) setExtraErrors((prev) => ({ ...prev, [repairedId]: "" }));
       void refreshExtras();
       void refreshInstallEnv();
-      void refreshCanvas();
     };
     window.addEventListener(SIDECAR_EXTRAS_CHANGED_EVENT, onExtrasChanged);
     return () => window.removeEventListener(SIDECAR_EXTRAS_CHANGED_EVENT, onExtrasChanged);
-  }, [refreshCanvas, refreshExtras, refreshInstallEnv]);
+  }, [refreshExtras, refreshInstallEnv]);
 
   useEffect(() => {
     return subscribeSidecarExtraInstallProgress((payload) => {
@@ -195,72 +179,11 @@ export function AddonsPanel() {
     });
   }, []);
 
-  const onInstallCanvas = useCallback(async () => {
-    if (!desktop) {
-      setStatusWithTime(CANVAS_DESKTOP_REQUIRED, "warning");
-      return;
-    }
-    setBusyKey("canvas");
-    try {
-      setStatusWithTime("Activating the internal Canvas plugin…");
-      const result = await installCanvasAddon();
-      setStatusWithTime(formatCanvasInstallStatus(result), result.ok ? "info" : "error");
-      if (!result?.ok) {
-        reportFailedOperation("addons.canvas.install", formatCanvasInstallStatus(result));
-      }
-      await refreshCanvas();
-    } catch (error) {
-      reportCaughtError("addons.canvas.install", error);
-      setStatusWithTime(error instanceof Error ? error.message : "Could not install Canvas", "error");
-    } finally {
-      setBusyKey(null);
-    }
-  }, [desktop, refreshCanvas, setStatusWithTime]);
 
-  const onOpenCanvas = useCallback(async () => {
-    if (!desktop) {
-      setStatusWithTime(CANVAS_DESKTOP_REQUIRED, "warning");
-      return;
-    }
-    setBusyKey("canvas-open");
-    try {
-      setStatusWithTime("Opening Canvas inside Studio…");
-      const result = await launchCanvasAddon();
-      const ok = result?.ok && result?.launched !== false;
-      setStatusWithTime(ok ? "Canvas opened inside Studio" : result?.error || "Activate the Canvas plugin first", ok ? "info" : "error");
-      await refreshCanvas();
-    } catch (error) {
-      setStatusWithTime(error instanceof Error ? error.message : "Could not open Canvas", "error");
-    } finally {
-      setBusyKey(null);
-    }
-  }, [desktop, refreshCanvas, setStatusWithTime]);
 
-  const onUninstallCanvas = useCallback(async () => {
-    if (!desktop) {
-      setStatusWithTime(CANVAS_DESKTOP_REQUIRED, "warning");
-      return;
-    }
-    setBusyKey("canvas-uninstall");
-    try {
-      setStatusWithTime("Deactivating internal Canvas plugin…");
-      const result = await uninstallCanvasAddon();
-      setStatusWithTime(
-        formatCanvasInstallStatus(result),
-        result.ok ? "info" : "error",
-      );
-      if (result.ok) {
-        setTimeout(() => void refreshCanvas(), 1000);
-      }
-    } catch (error) {
-      setStatusWithTime(
-        error instanceof Error ? error.message : "Could not uninstall Canvas",
-        "error",
-      );
-    } finally {
-      setBusyKey(null);
-    }
-  }, [desktop, refreshCanvas, setStatusWithTime]);
+
+
+
 
   const onInstallExtra = useCallback(
     async (extraId, { batch = false } = {}) => {
@@ -426,7 +349,7 @@ export function AddonsPanel() {
         : "Checking sidecar plugins…";
 
   return (
-    <GuidedFocusPanel panelId={GUIDED_PANEL_IDS.canvasIntegration} column="left">
+    <GuidedFocusPanel panelId={GUIDED_PANEL_IDS.plugins} column="left">
       <Panel
         title="Plugins"
         hint="All plugins run internally inside Studio. Install or deactivate them here; no separate application is installed."
@@ -435,7 +358,7 @@ export function AddonsPanel() {
         {desktop ? <SidecarModelAccess required={Object.values(extraErrors).some((error) => describeSidecarInstallFailure(error).kind === "model-access")} /> : null}
         {desktop ? null : (
           <p className="mb-3 break-words rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-50/90">
-            {CANVAS_DESKTOP_REQUIRED}. Internal plugins require the Studio desktop app.
+            Internal plugins require the Studio desktop app.
           </p>
         )}
 
@@ -478,54 +401,7 @@ export function AddonsPanel() {
           ) : null}
         </div>
 
-        <div className="min-w-0 overflow-hidden rounded-2xl border border-emerald-400/25 bg-emerald-500/10 p-3">
-          <div className="flex min-w-0 items-start justify-between gap-2">
-            <div className="min-w-0 flex-1">
-              <div className="break-words text-sm font-bold text-emerald-50">{canvasStatus?.title || CANVAS_ADDON.title}</div>
-              <p className="mt-1 break-words text-[11px] leading-relaxed text-emerald-100/75">
-                {canvasStatus?.description || CANVAS_ADDON.description}
-              </p>
-            </div>
-            <span
-              data-testid="addons-canvas-status"
-              className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-black uppercase tracking-wider ${
-                canvasStatus?.installed
-                  ? statusChipClass("ok")
-                  : statusChipClass("muted")
-              }`}
-            >
-              {canvasStatus?.installed ? "Installed" : "Not installed"}
-            </span>
-          </div>
-          <div className="mt-3 grid min-w-0 gap-2">
-            <button
-              type="button"
-              disabled={busy || !desktop}
-              onClick={() => void onInstallCanvas()}
-              className="w-full max-w-full break-words rounded-2xl bg-emerald-300 px-3 py-2 text-sm font-bold text-black hover:bg-emerald-200 disabled:opacity-50"
-            >
-              {canvasStatus?.installed ? "Installed" : "Activate Canvas plugin"}
-            </button>
-            <button
-              type="button"
-              disabled={busy || !desktop}
-              onClick={() => void onOpenCanvas()}
-              className="w-full max-w-full break-words rounded-2xl border border-emerald-300/40 bg-black/25 px-3 py-2 text-sm font-bold text-emerald-50 hover:bg-emerald-500/20 disabled:opacity-50"
-            >
-              Open Canvas plugin
-            </button>
-            {canvasStatus?.installed && canvasStatus?.uninstallerPath ? (
-              <button
-                type="button"
-                disabled={busy || !desktop}
-                onClick={() => void onUninstallCanvas()}
-                className="w-full max-w-full break-words rounded-2xl border border-rose-300/40 bg-rose-500/10 px-3 py-2 text-sm font-bold text-rose-50 hover:bg-rose-500/20 disabled:opacity-50"
-              >
-                Uninstall Canvas
-              </button>
-            ) : null}
-          </div>
-        </div>
+
 
         <div className="mt-4 min-w-0 space-y-2">
           <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">

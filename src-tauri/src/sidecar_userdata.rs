@@ -104,6 +104,8 @@ pub fn runtime_cache_env_map(root: &Path) -> HashMap<String, OsString> {
         ("PYTHONUTF8".into(), OsString::from("1")),
         ("PYTHONIOENCODING".into(), OsString::from("utf-8")),
         ("PYTHONUNBUFFERED".into(), OsString::from("1")),
+        ("PYTHONNOUSERSITE".into(), OsString::from("1")),
+        ("PIP_CONFIG_FILE".into(), OsString::from(if cfg!(windows) { "NUL" } else { "/dev/null" })),
         ("STUDIO_DATA_DIR".into(), root.parent().unwrap_or(root).as_os_str().to_os_string()),
         ("AIMC_DISABLED_EXTRAS_FILE".into(), root.join("disabled-extras.json").into_os_string()),
         ("HF_HOME".into(), hf.as_os_str().to_os_string()),
@@ -127,6 +129,18 @@ pub fn runtime_cache_env_map(root: &Path) -> HashMap<String, OsString> {
 
 /// Apply cache/tmp env to a `std::process::Command`.
 pub fn apply_runtime_cache_env(cmd: &mut Command, root: &Path) {
+    let explicit_python_path = cmd.get_envs().any(|(key, value)| key == "PYTHONPATH" && value.is_some());
+    if !explicit_python_path { cmd.env_remove("PYTHONPATH"); }
+    let inherited: Vec<_> = std::env::vars_os().map(|(key, _)| key)
+        .chain(cmd.get_envs().map(|(key, _)| key.to_os_string()))
+        .filter(|key| {
+            let name = key.to_string_lossy();
+            name.starts_with("PIP_") || name.starts_with("CONDA_") || name.starts_with("MAMBA_")
+        }).collect();
+    for key in inherited { cmd.env_remove(key); }
+    for key in ["PYTHONHOME", "PYTHONUSERBASE", "PYTHONSTARTUP", "CONDARC"] {
+        cmd.env_remove(key);
+    }
     for (key, value) in runtime_cache_env_map(root) {
         cmd.env(key, value);
     }
@@ -355,15 +369,15 @@ pub fn bootstrap_user_venv(app: &AppHandle) -> Result<PathBuf, String> {
     let root = user_sidecar_root(app)?;
     if let Some(existing) = user_venv_python(&root) {
         let _ = ensure_user_sidecar_pkg(app)?;
-        // Older installs may lack decoder/image support or the managed voice
+        // Older installs may lack decoder support or the managed voice
         // config reader. Provision these small base dependencies once.
         let mut check = Command::new(&existing);
-        check.args(["-c", "import av, PIL, yaml"]).current_dir(&root);
+        check.args(["-c", "import av, yaml"]).current_dir(&root);
         apply_runtime_cache_env(&mut check, &root);
         apply_create_no_window(&mut check);
         let available = check.output().map_err(|e| e.to_string())?.status.success();
         if !available {
-            run_pip(&existing, &["install", "av>=10.0", "pillow>=10.0", "pyyaml>=6"], &root)?;
+            run_pip(&existing, &["install", "av>=10.0", "pyyaml>=6"], &root)?;
         }
         return Ok(existing);
     }
@@ -381,29 +395,7 @@ pub fn bootstrap_user_venv(app: &AppHandle) -> Result<PathBuf, String> {
         return Ok(py);
     }
 
-    // Checkout / non-Windows: create a classic .venv from system Python.
-    let system_py = find_system_python_310_312().ok_or_else(|| {
-        if cfg!(windows) {
-            "Bundled python-embed missing — run npm run fetch:python-embed before tauri:build, or use a local checkout with Python 3.10–3.12"
-                .to_string()
-        } else {
-            "Need Python 3.10–3.12 on PATH to create a writable sidecar venv".to_string()
-        }
-    })?;
-    let venv = user_venv_dir(&root);
-    let mut cmd = Command::new(&system_py);
-    cmd.args(["-m", "venv"]).arg(&venv);
-    apply_create_no_window(&mut cmd);
-    let status = cmd.status().map_err(|e| format!("python -m venv: {e}"))?;
-    if !status.success() {
-        return Err(format!("python -m venv failed (exit {status})"));
-    }
-
-    let py = user_venv_python(&root).ok_or_else(|| "venv python missing after create".to_string())?;
-
-    run_pip(&py, &["install", "--upgrade", "pip"], &root)?;
-    install_sidecar_pkg_editable(&py, &root, &pkg, None, false, None)?;
-    Ok(py)
+    Err("Bundled app-owned Python is missing. Repair or rebuild Studio with npm run fetch:python-embed; system Python is not used.".into())
 }
 
 /// Hatchling + editables must live in the user runtime before `pip install -e`.
@@ -525,9 +517,6 @@ pub fn pip_extra_spec(extra_id: &str) -> Option<&'static str> {
         "generate" => Some("generate"),
         "acestep" | "acest" => Some("acestep"),
         "classify" | "genre" => Some("classify"),
-        "vision" => Some("vision"),
-        "cover" => Some("cover"),
-        "cover-ref" | "cover_ref" => Some("cover-ref"),
         "vocal" | "vocal_ml" => Some("vocal"),
         "vocal-ml" => Some("vocal-ml"),
         "vocal-rvc" | "rvc" => Some("vocal-rvc"),
@@ -653,8 +642,6 @@ fn extra_probe_module(extra_id: &str) -> Option<&'static str> {
         "stems-melband" => Some("mel_band_roformer"),
         "generate" => Some("audiocraft"),
         "classify" => Some("transformers"),
-        "vision" => Some("PIL"),
-        "cover" | "cover-ref" => Some("diffusers"),
         "vocal" => Some("scipy"),
         "vocal-ml" => Some("torchaudio"),
         "vocal-rvc" => Some("rvc_python"),
@@ -675,9 +662,6 @@ pub fn detect_installed_extras_from_venv(app: &AppHandle) -> Vec<String> {
         "stems-melband",
         "generate",
         "classify",
-        "vision",
-        "cover",
-        "cover-ref",
         "vocal",
         "vocal-ml",
         "vocal-rvc",
@@ -777,7 +761,7 @@ pub fn install_extra_into_user_venv(app: &AppHandle, extra_id: &str) -> Result<S
     // A failed model download must not upgrade the shared ML environment again.
     // Verify imports and missing model state before choosing this repair path.
     let model_capability = match spec { "classify" => "genre", other => other };
-    let repair_models_only = if matches!(spec, "generate" | "stems" | "classify" | "vision" | "cover" | "cover-ref") {
+    let repair_models_only = if matches!(spec, "generate" | "stems" | "classify") {
         let code = format!("from ai_sidecar.install_validation import verify_extra; verify_extra({spec:?}); from ai_sidecar.model_readiness import readiness; import sys; sys.exit(0 if not readiness({model_capability:?})['offlineReady'] else 1)");
         let mut check = Command::new(&py);
         check.args(["-c", &code]).current_dir(&root);
@@ -834,7 +818,7 @@ pub fn install_extra_into_user_venv(app: &AppHandle, extra_id: &str) -> Result<S
         }
         out.push_str(&String::from_utf8_lossy(&output.stdout));
     }
-    if matches!(spec, "generate" | "stems" | "classify" | "vision" | "cover" | "cover-ref") {
+    if matches!(spec, "generate" | "stems" | "classify") {
         emit_install_progress(app, extra_id, "log", Some("Preparing model files for offline use"), None);
         let mut setup = Command::new(&py);
         setup.args(["-m", "ai_sidecar.model_readiness", "--provision", spec]).current_dir(&root);
@@ -927,11 +911,11 @@ mod tests {
     #[test]
     fn deactivation_preserves_sibling_and_reactivation_clears_marker() {
         let dir = tempfile::tempdir().unwrap();
-        set_extra_enabled(dir.path(), "cover", false).unwrap();
-        assert_eq!(disabled_extras(dir.path()), vec!["cover"]);
-        set_extra_enabled(dir.path(), "cover-ref", true).unwrap();
-        assert_eq!(disabled_extras(dir.path()), vec!["cover"]);
-        set_extra_enabled(dir.path(), "cover", true).unwrap();
+        set_extra_enabled(dir.path(), "vocal", false).unwrap();
+        assert_eq!(disabled_extras(dir.path()), vec!["vocal"]);
+        set_extra_enabled(dir.path(), "vocal-ml", true).unwrap();
+        assert_eq!(disabled_extras(dir.path()), vec!["vocal"]);
+        set_extra_enabled(dir.path(), "vocal", true).unwrap();
         assert!(disabled_extras(dir.path()).is_empty());
     }
 
@@ -946,12 +930,14 @@ mod tests {
     #[test]
     fn pip_extra_spec_maps_allowlist() {
         assert_eq!(pip_extra_spec("generate"), Some("generate"));
-        assert_eq!(pip_extra_spec("cover-ref"), Some("cover-ref"));
+        for id in ["cover", "cover-ref", "cover_ref", "vision", "canvas"] {
+            assert_eq!(pip_extra_spec(id), None);
+            assert_eq!(extra_probe_module(id), None);
+        }
         assert_eq!(pip_extra_spec("vocal-ml"), Some("vocal-ml"));
         assert_eq!(pip_extra_spec("genre"), Some("classify"));
         assert_eq!(pip_extra_spec("rvc"), Some("vocal-rvc"));
         assert_eq!(pip_extra_spec("vocal_ml"), Some("vocal"));
-        assert_eq!(pip_extra_spec("cover_ref"), Some("cover-ref"));
         assert_eq!(pip_extra_spec("nope"), None);
     }
 
@@ -995,8 +981,8 @@ mod tests {
 
     #[test]
     fn shared_packages_keep_independent_activation() {
-        assert_eq!(shared_tracking_ids("cover"), vec!["cover"]);
-        assert_eq!(shared_tracking_ids("cover-ref"), vec!["cover-ref"]);
+        assert_eq!(shared_tracking_ids("vocal"), vec!["vocal"]);
+        assert_eq!(shared_tracking_ids("vocal-ml"), vec!["vocal-ml"]);
         assert_eq!(shared_tracking_ids("stems"), vec!["stems"]);
         assert!(shared_tracking_ids("nope").is_empty());
     }

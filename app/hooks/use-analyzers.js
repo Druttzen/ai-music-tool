@@ -16,7 +16,6 @@ import { useAnalyzerStems } from "./analyzers/use-analyzer-stems";
 import { useAnalyzerGenerate } from "./analyzers/use-analyzer-generate";
 import { useAnalyzerVocals } from "./analyzers/use-analyzer-vocals";
 import { useLocalCoverRemix } from "./analyzers/use-local-cover-remix";
-import { useAnalyzerCanvas } from "./analyzers/use-analyzer-canvas";
 
 export function useAnalyzers({
   promptEngine,
@@ -133,15 +132,7 @@ export function useAnalyzers({
     setStatusWithTime,
   });
 
-  const { openInCanvasTool } = useAnalyzerCanvas({
-    imagePreview: media.imagePreview,
-    audioPreviewUrl: media.audioPreviewUrl,
-    audioAnalysis: media.audioAnalysis,
-    imageAnalysis: media.imageAnalysis,
-    idea,
-    lyricTheme,
-    setStatusWithTime,
-  });
+  const openInCanvasTool = useCallback(async () => { throw new Error("Image tools have moved to ai-pic-studio"); }, []);
 
   const { reset: resetMedia } = media;
   const { clearStems } = stems;

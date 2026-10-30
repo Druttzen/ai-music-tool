@@ -1,5 +1,5 @@
 /**
- * File types the drag-drop audio/image analyzers support (matches UI copy).
+ * File types the drag-drop audio analyzer support (matches UI copy).
  */
 
 const AUDIO_EXT = new Set([".wav", ".mp3", ".ogg", ".m4a", ".flac", ".caf", ".alac"]);
@@ -20,8 +20,6 @@ const AUDIO_MIME = new Set([
   "audio/alac",
 ]);
 
-const IMAGE_EXT = new Set([".jpg", ".jpeg", ".png"]);
-const IMAGE_MIME = new Set(["image/jpeg", "image/jpg", "image/png", "image/x-png"]);
 
 function extname(name) {
   if (!name || typeof name !== "string") return "";
@@ -39,21 +37,9 @@ export function isSupportedAudioFile(file) {
   return AUDIO_EXT.has(extname(file?.name || ""));
 }
 
-/**
- * @param {File} file
- * @returns {boolean}
- */
-export function isSupportedImageFile(file) {
-  const t = (file?.type || "").toLowerCase().trim();
-  if (t && IMAGE_MIME.has(t)) return true;
-  return IMAGE_EXT.has(extname(file?.name || ""));
-}
-
 export const SUPPORTED_AUDIO_ACCEPT =
   ".wav,.mp3,.ogg,.m4a,.flac,.caf,.alac,audio/wav,audio/wave,audio/mpeg,audio/ogg,audio/mp4,audio/m4a,audio/flac,audio/x-caf,audio/alac";
 
-export const SUPPORTED_IMAGE_ACCEPT = ".jpg,.jpeg,.png,image/jpeg,image/png";
 
 export const SUPPORTED_AUDIO_LABEL =
   "WAV, MP3, OGG, M4A, FLAC, CAF/ALAC (ALAC needs Studio Symphonia; FLAC may need librosa in browser)";
-export const SUPPORTED_IMAGE_LABEL = "JPG, JPEG, PNG";

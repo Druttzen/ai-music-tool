@@ -25,9 +25,8 @@ export function SidecarModelAccess({ required = false }) {
   return (
     <details ref={detailsRef} className="mb-3 rounded-xl border border-white/10 p-3 text-[11px] text-white/65">
       <summary className="cursor-pointer font-bold text-cyan-100">Model download access</summary>
-      <p className="mt-2">FLUX requires access from your own Hugging Face account. Accept the model conditions, connect a read token with access to this model, then retry Cover and Cover reference.</p>
+      <p className="mt-2">Some audio models require Hugging Face access. Open the model link shown in the installation message, accept its conditions and connect a read token with access to that model, then retry setup.</p>
       <div className="my-2 flex gap-3">
-        <a href="https://huggingface.co/black-forest-labs/FLUX.1-schnell" target="_blank" rel="noreferrer" className="underline">Accept model access</a>
         <a href="https://huggingface.co/settings/tokens" target="_blank" rel="noreferrer" className="underline">Create read token</a>
       </div>
       <label>Hugging Face read token

@@ -72,6 +72,8 @@ jobs:
             src-tauri/target/release/bundle/**/*.deb*
             src-tauri/target/release/bundle/**/*.rpm*
       - name: Native updater and component tests
+        env:
+          AIMC_REQUIRE_BUNDLED_RUNTIME_TEST: "1"
         run: cargo test --manifest-path src-tauri/Cargo.toml --lib --locked
       - name: Installed Windows upgrade and duplicate installation smoke
         if: runner.os == 'Windows' && startsWith(github.ref, 'refs/tags/studio-v')

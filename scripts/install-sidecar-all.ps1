@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Install all optional sidecar extras (stems, classify, vision, vocal stacks, generate).
+  Install all optional sidecar extras (stems, classify, vocal stacks, generate).
 #>
 $ErrorActionPreference = "Stop"
 . "$PSScriptRoot\lib\sidecar-venv.ps1"

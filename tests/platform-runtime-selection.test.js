@@ -10,8 +10,9 @@ describe("Windows Python resource generation", () => {
     const get = vi.fn(() => { throw new Error("Unexpected Windows download"); });
     const mkdirSync = vi.fn(() => { throw new Error("Unexpected embed directory mutation"); });
     const exit = vi.fn();
+    const standalone = vi.fn(async () => {});
     vm.runInNewContext(fs.readFileSync("scripts/fetch-python-embed.cjs", "utf8"), {
-      require: (id) => id === "https" ? { get } : id === "fs" ? { mkdirSync } : require(id),
+      require: (id) => id === "./fetch-python-standalone.cjs" ? { main: standalone } : id === "https" ? { get } : id === "fs" ? { mkdirSync } : require(id),
       __dirname: path.resolve("scripts"), process: { platform, env: {}, exit },
       console: { log: vi.fn(), warn: vi.fn(), error: vi.fn() },
     });
@@ -19,5 +20,6 @@ describe("Windows Python resource generation", () => {
     expect(get).not.toHaveBeenCalled();
     expect(mkdirSync).not.toHaveBeenCalled();
     expect(exit).not.toHaveBeenCalled();
+    expect(standalone).toHaveBeenCalledOnce();
   });
 });

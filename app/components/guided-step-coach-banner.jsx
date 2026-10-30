@@ -43,7 +43,7 @@ export const GuidedStepCoachBanner = memo(function GuidedStepCoachBanner() {
     coProducerLlmSettings,
     voiceStyleLine,
   } = useProjectWorkspaceProjectState();
-  const { audioAnalysis, imageAnalysis } = useProjectWorkspaceAnalyzerState();
+  const { audioAnalysis } = useProjectWorkspaceAnalyzerState();
   const { sunoWarnings, voiceStyleCompact } = useProjectWorkspacePromptState();
   const {
     setGuidedStep,
@@ -85,7 +85,6 @@ export const GuidedStepCoachBanner = memo(function GuidedStepCoachBanner() {
       generatedLyrics,
       sunoWarnings,
       audioAnalysis,
-      imageAnalysis,
       voiceStyleCompact,
       voiceStyleLine,
       coProducerLlmReady: isCoProducerLlmReady(coProducerLlmSettings),
@@ -107,7 +106,6 @@ export const GuidedStepCoachBanner = memo(function GuidedStepCoachBanner() {
       generatedLyrics,
       sunoWarnings,
       audioAnalysis,
-      imageAnalysis,
       voiceStyleCompact,
       voiceStyleLine,
       coProducerLlmSettings,

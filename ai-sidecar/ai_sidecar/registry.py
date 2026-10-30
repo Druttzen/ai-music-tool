@@ -52,6 +52,12 @@ class CapabilitySpec:
             state = {"runtimeReady": False, "offlineReady": False, "modelCached": False, "configured": False, "models": {}}
         state["runtimeReady"] = bool(available and enabled and state["runtimeReady"])
         state["offlineReady"] = bool(available and enabled and state["offlineReady"])
+        license_name, commercial_use = self.license, self.commercial_use
+        if self.id == "diffsinger":
+            from .default_profiles import diffsinger_default_ready
+            if diffsinger_default_ready():
+                license_name = "Yohji (English frontend) — Team BRAPA / nJokis Labs; personal, non-commercial use; attribution required"
+                commercial_use = False
         return {
             **state,
             "dependenciesInstalled": available,
@@ -60,8 +66,8 @@ class CapabilitySpec:
             "title": self.title,
             "tasks": list(self.tasks),
             "install_hint": self.install_hint,
-            "license": self.license,
-            "commercial_use": self.commercial_use,
+            "license": license_name,
+            "commercial_use": commercial_use,
             "available": available and enabled,
             "prompt_install": self.prompt_install,
         }
@@ -101,16 +107,10 @@ def _probe_genre() -> bool:
     return _module_installed("torch", "transformers")
 
 
-def _probe_vision() -> bool:
-    return _module_installed("PIL", "torch", "transformers")
 
 
-def _probe_cover() -> bool:
-    return _module_installed("torch", "diffusers", "PIL")
 
 
-def _probe_cover_ref() -> bool:
-    return _module_installed("torch", "diffusers", "PIL")
 
 
 def _probe_vocal_synth() -> bool:
@@ -207,33 +207,6 @@ CAPABILITIES: tuple[CapabilitySpec, ...] = (
         license="Apache-2.0 / model-dependent",
         commercial_use=True,
         probe=_probe_genre,
-    ),
-    CapabilitySpec(
-        id="vision",
-        title="Image caption / CLIP tags",
-        tasks=("analyze-image",),
-        install_hint="npm run sidecar:vision",
-        license="model-dependent",
-        commercial_use=True,
-        probe=_probe_vision,
-    ),
-    CapabilitySpec(
-        id="cover",
-        title="Album cover (FLUX text)",
-        tasks=("cover",),
-        install_hint="npm run sidecar:cover",
-        license="Apache-2.0 (FLUX.1-schnell)",
-        commercial_use=True,
-        probe=_probe_cover,
-    ),
-    CapabilitySpec(
-        id="cover-ref",
-        title="Album cover from image (FLUX img2img)",
-        tasks=("cover-ref",),
-        install_hint="npm run sidecar:cover-ref",
-        license="Apache-2.0 (FLUX.1-schnell)",
-        commercial_use=True,
-        probe=_probe_cover_ref,
     ),
     CapabilitySpec(
         id="vocal_synth",
@@ -335,9 +308,6 @@ def capability_flags(capabilities: list[dict] | None = None) -> dict[str, bool]:
         "stems_available": snaps.get("stems", False),
         "stems_melband_available": snaps.get("stems-melband", False),
         "genre_available": snaps.get("genre", False),
-        "vision_available": snaps.get("vision", False),
-        "cover_available": snaps.get("cover", False),
-        "cover_ref_available": snaps.get("cover-ref", False),
         "generate_available": snaps.get("generate", False),
         "acestep_available": snaps.get("acestep", False),
         "vocal_transform_available": snaps.get("vocal-transform", False),

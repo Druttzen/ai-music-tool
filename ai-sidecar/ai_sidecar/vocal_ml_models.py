@@ -1,6 +1,6 @@
 """Optional RVC / DiffSinger model integrations for Vocal Embed Studio.
 
-Models are never bundled — configure via environment variables or an external RVC API.
+Model weights are downloaded during setup; managed defaults and explicit custom profiles are supported.
 Falls back to scipy/librosa DSP when models are not configured.
 """
 
@@ -12,7 +12,6 @@ import base64
 import importlib.util
 import json
 import os
-import shutil
 import shlex
 import subprocess
 import sys
@@ -76,22 +75,28 @@ def rvc_ready() -> bool:
 
 
 def diffsinger_configured() -> bool:
+    from .default_profiles import diffsinger_default_ready
     return bool(
         os.environ.get("AIMC_DIFFSINGER_CMD", "").strip()
         or os.environ.get("AIMC_DIFFSINGER_ARGV", "").strip()
         or os.environ.get("AIMC_DIFFSINGER_URL", "").strip()
         or openvpi_configured()
+        or diffsinger_default_ready()
     )
 
 
 def diffsinger_ready() -> bool:
+    from .default_profiles import diffsinger_default_ready
+    if diffsinger_default_ready():
+        return True
     if openvpi_configured():
         return openvpi_ready()
     if os.environ.get("AIMC_DIFFSINGER_URL", "").strip():
         return True
     try:
         argv = _diffsinger_argv()
-        executable = bool(argv and (Path(argv[0]).is_file() or shutil.which(argv[0])))
+        from .managed_tools import is_owned_executable
+        executable = bool(argv and is_owned_executable(argv[0]))
         folder = _env_path("AIMC_DIFFSINGER_MODEL_DIR")
         return bool(executable and folder and Path(folder).is_dir() and
                     any(path.is_file() for suffix in ("*.ckpt", "*.pth", "*.safetensors") for path in Path(folder).rglob(suffix)))
@@ -353,6 +358,9 @@ def _diffsinger_argv() -> list[str]:
 
 def _synthesize_with_diffsinger_cmd(plan: dict[str, Any], length: int, sample_rate: int) -> np.ndarray:
     command = _diffsinger_argv()
+    from .managed_tools import is_owned_executable, tool_env
+    if not command or not is_owned_executable(command[0]):
+        raise RuntimeError("DiffSinger requires a Studio-owned executable; repair the managed installation")
 
     with tempfile.TemporaryDirectory(prefix="aimc-ds-") as tmp:
         plan_path = os.path.join(tmp, "plan.json")
@@ -360,7 +368,7 @@ def _synthesize_with_diffsinger_cmd(plan: dict[str, Any], length: int, sample_ra
         with open(plan_path, "w", encoding="utf-8") as handle:
             json.dump(_plan_to_diffsinger_payload(plan, sample_rate, length), handle)
 
-        env = os.environ.copy()
+        env = tool_env("diffsinger")
         if os.environ.get("AIMC_DIFFSINGER_MODEL_DIR"):
             env["DIFFSINGER_MODEL_DIR"] = os.environ["AIMC_DIFFSINGER_MODEL_DIR"]
 
@@ -386,6 +394,9 @@ def synthesize_with_diffsinger(
         from ai_sidecar.diffsinger_openvpi import synthesize_with_openvpi  # noqa: PLC0415
 
         return synthesize_with_openvpi(plan, length, sample_rate, guide_vocal_raw=guide_vocal_raw)
+    from .default_profiles import diffsinger_default_ready, synthesize_diffsinger_default
+    if diffsinger_default_ready():
+        return synthesize_diffsinger_default(plan, length, sample_rate, guide_vocal_raw=guide_vocal_raw)
     if os.environ.get("AIMC_DIFFSINGER_URL", "").strip():
         return _synthesize_with_diffsinger_url(plan, length, sample_rate)
     return _synthesize_with_diffsinger_cmd(plan, length, sample_rate)

@@ -1,4 +1,4 @@
-//! Bundled Windows embeddable CPython under `{install}/data/sidecar/runtime/`.
+//! App-owned CPython under `{data}/sidecar/runtime/` on every release platform.
 //!
 //! Packaged Studio unpacks `resources/python-embed/python-*-embed-amd64.zip`,
 //! enables `import site`, runs get-pip.py, then installs the sidecar package.
@@ -15,37 +15,30 @@ use tauri::{AppHandle, Manager};
 use crate::process_progress::{apply_create_no_window, run_command_streaming};
 use crate::studio_component_update::extract_zip_archive;
 
+#[cfg(windows)]
 const EMBED_ZIP_NAME: &str = "python-3.12.10-embed-amd64.zip";
+#[cfg(not(windows))]
+const EMBED_ZIP_NAME: &str = "python-runtime.zip";
 const GET_PIP_NAME: &str = "get-pip.py";
+#[cfg(windows)]
 const PYTHON_VERSION_STAMP: &str = "3.12.10";
+#[cfg(not(windows))]
+const PYTHON_VERSION_STAMP: &str = "3.12.10+20250517";
 
 pub fn user_runtime_dir(root: &Path) -> PathBuf {
     root.join("runtime")
 }
 
-/// Prefer embeddable `runtime/python.exe`, then legacy `.venv`.
+/// Installed apps use only their private runtime, never a legacy external-base venv.
 pub fn resolve_user_python(root: &Path) -> Option<PathBuf> {
     #[cfg(windows)]
-    {
-        let runtime = user_runtime_dir(root).join("python.exe");
-        if runtime.is_file() {
-            return Some(runtime);
-        }
-        let venv = root.join(".venv/Scripts/python.exe");
-        if venv.is_file() {
-            return Some(venv);
-        }
-    }
+    let runtime = user_runtime_dir(root).join("python.exe");
     #[cfg(not(windows))]
+    let runtime = user_runtime_dir(root).join("bin/python3.12");
+    if runtime.is_file()
+        && runtime.canonicalize().ok()?.starts_with(root.canonicalize().ok()?)
     {
-        let runtime = user_runtime_dir(root).join("bin/python");
-        if runtime.is_file() {
-            return Some(runtime);
-        }
-        let venv = root.join(".venv/bin/python");
-        if venv.is_file() {
-            return Some(venv);
-        }
+        return Some(runtime);
     }
     None
 }
@@ -64,10 +57,7 @@ pub fn resolve_python_embed_dir(app: Option<&AppHandle>) -> Option<PathBuf> {
 }
 
 pub fn has_bundled_python_embed(app: Option<&AppHandle>) -> bool {
-    // Resources may contain a Windows archive even in a macOS/Linux bundle.
-    // Do not route a fresh non-Windows install into ensure_embed_runtime's
-    // Windows-only branch instead of creating its native venv.
-    cfg!(windows) && resolve_python_embed_dir(app).is_some()
+    resolve_python_embed_dir(app).is_some()
 }
 
 fn enable_import_site(runtime: &Path) -> Result<(), String> {
@@ -124,7 +114,12 @@ fn run_hidden_python(python: &Path, args: &[&str], cwd: &Path) -> Result<String,
     for a in args {
         cmd.arg(a);
     }
+    crate::sidecar_userdata::apply_runtime_cache_env(&mut cmd, cwd.parent().unwrap_or(cwd));
     cmd.current_dir(cwd)
+        .env_remove("PYTHONHOME")
+        .env_remove("PYTHONPATH")
+        .env_remove("PYTHONUSERBASE")
+        .env("PYTHONNOUSERSITE", "1")
         .env("PYTHONUNBUFFERED", "1")
         .env("PIP_DISABLE_PIP_VERSION_CHECK", "1");
     apply_create_no_window(&mut cmd);
@@ -157,14 +152,30 @@ fn run_hidden_python(python: &Path, args: &[&str], cwd: &Path) -> Result<String,
 pub fn ensure_embed_runtime(app: &AppHandle, root: &Path) -> Result<PathBuf, String> {
     #[cfg(not(windows))]
     {
-        let _ = app;
-        if let Some(existing) = resolve_user_python(root) {
-            return Ok(existing);
+        let runtime = user_runtime_dir(root);
+        let stamp = runtime.join("AIMUSIC_PYTHON_VERSION.txt");
+        if fs::read_to_string(&stamp).ok().as_deref().map(str::trim) == Some(PYTHON_VERSION_STAMP) {
+            if let Some(existing) = resolve_user_python(root) {
+                return Ok(existing);
+            }
         }
-        return Err(
-            "Bundled embeddable CPython is Windows-only — use a checkout .venv or system Python 3.10–3.12"
-                .to_string(),
-        );
+        let resources = resolve_python_embed_dir(Some(app))
+            .ok_or_else(|| "Bundled app-owned Python is missing; repair or rebuild Studio".to_string())?;
+        let archive = resources.join(EMBED_ZIP_NAME);
+        fs::create_dir_all(root).map_err(|e| e.to_string())?;
+        if runtime.exists() {
+            if !runtime.canonicalize().map_err(|e| e.to_string())?
+                .starts_with(root.canonicalize().map_err(|e| e.to_string())?) {
+                return Err("Refusing to replace Python outside this app's data directory".into());
+            }
+            fs::remove_dir_all(&runtime).map_err(|e| e.to_string())?;
+        }
+        extract_zip_archive(&archive, &runtime)?;
+        let python = resolve_user_python(root)
+            .ok_or_else(|| "Private Python is incomplete after extraction".to_string())?;
+        run_hidden_python(&python, &["-s", "-m", "ensurepip", "--upgrade"], &runtime)?;
+        fs::write(&stamp, format!("{PYTHON_VERSION_STAMP}\n")).map_err(|e| e.to_string())?;
+        Ok(python)
     }
 
     #[cfg(windows)]
@@ -174,9 +185,11 @@ pub fn ensure_embed_runtime(app: &AppHandle, root: &Path) -> Result<PathBuf, Str
         let stamp_ok = fs::read_to_string(&stamp)
             .map(|s| s.trim() == PYTHON_VERSION_STAMP)
             .unwrap_or(false);
-        if runtime.join("python.exe").is_file() && stamp_ok {
-            enable_import_site(&runtime)?;
-            return Ok(runtime.join("python.exe"));
+        if stamp_ok {
+            if let Some(existing) = resolve_user_python(root) {
+                enable_import_site(&runtime)?;
+                return Ok(existing);
+            }
         }
 
         let embed_dir = resolve_python_embed_dir(Some(app)).ok_or_else(|| {
@@ -191,7 +204,11 @@ pub fn ensure_embed_runtime(app: &AppHandle, root: &Path) -> Result<PathBuf, Str
 
         fs::create_dir_all(root).map_err(|e| format!("mkdir {}: {e}", root.display()))?;
         if runtime.exists() {
-            let _ = fs::remove_dir_all(&runtime);
+            if !runtime.canonicalize().map_err(|e| e.to_string())?
+                .starts_with(root.canonicalize().map_err(|e| e.to_string())?) {
+                return Err("Refusing to replace Python outside this app's data directory".into());
+            }
+            fs::remove_dir_all(&runtime).map_err(|e| e.to_string())?;
         }
         extract_zip_archive(&zip_path, &runtime)?;
         fs::write(&stamp, format!("{PYTHON_VERSION_STAMP}\n"))
@@ -229,7 +246,7 @@ pub fn write_runtime_readme(runtime: &Path) -> io::Result<()> {
     let mut f = fs::File::create(note)?;
     writeln!(
         f,
-        "AI Music Creator Studio — bundled embeddable CPython {PYTHON_VERSION_STAMP}\n\
+        "AI Music Creator Studio — bundled app-owned CPython {PYTHON_VERSION_STAMP}\n\
          Do not replace with another app's Python. Managed by Studio first-run bootstrap."
     )?;
     Ok(())
@@ -240,14 +257,79 @@ mod tests {
     use super::*;
 
     #[test]
-    fn windows_embed_is_never_selected_on_other_platforms() {
+    fn bundled_private_runtimes_coexist_across_update_and_removal() {
+        let resources = resolve_python_embed_dir(None);
+        if resources.is_none() && std::env::var("AIMC_REQUIRE_BUNDLED_RUNTIME_TEST").as_deref() != Ok("1") {
+            eprintln!("Bundled runtime not fetched; release CI requires this native integration test");
+            return;
+        }
+        let archive = resources.expect("Release tests require the platform's bundled Python archive").join(EMBED_ZIP_NAME);
+        let fixture = tempfile::tempdir().unwrap();
+        let app_a = fixture.path().join("app-a/sidecar");
+        let app_b = fixture.path().join("app-b/sidecar");
+        let mut environments = Vec::new();
+        for (root, version) in [(&app_a, "1.0"), (&app_b, "2.0")] {
+            let runtime = user_runtime_dir(root);
+            extract_zip_archive(&archive, &runtime).unwrap();
+            #[cfg(windows)]
+            enable_import_site(&runtime).unwrap();
+            let python = resolve_user_python(root).expect("Private runtime must resolve within its owning app");
+            let site = run_hidden_python(&python, &["-c", "import sysconfig; print(sysconfig.get_paths()['purelib'])"], &runtime).unwrap();
+            let site = PathBuf::from(site.trim());
+            assert!(site.starts_with(&runtime));
+            fs::create_dir_all(&site).unwrap();
+            let module = site.join("studio_coexist_probe.py");
+            fs::write(&module, format!("VERSION = '{version}'\n")).unwrap();
+            environments.push((python, module));
+        }
+        let probe = |index: usize| {
+            let (python, _) = &environments[index];
+            let root = if index == 0 { &app_a } else { &app_b };
+            let foreign = if index == 0 { &app_b } else { &app_a };
+            let mut cmd = Command::new(python);
+            cmd.args(["-s", "-c", "import os, studio_coexist_probe as p; assert os.environ.get('PYTHONHOME') is None; assert os.environ.get('PIP_TARGET') is None; assert os.environ.get('CONDA_PREFIX') is None; print(p.VERSION)"])
+                .env("PYTHONHOME", foreign).env("PIP_TARGET", foreign).env("CONDA_PREFIX", foreign)
+                .env("PYTHONDONTWRITEBYTECODE", "1").current_dir(user_runtime_dir(root));
+            crate::sidecar_userdata::apply_runtime_cache_env(&mut cmd, root);
+            apply_create_no_window(&mut cmd);
+            let output = cmd.output().unwrap();
+            assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+            String::from_utf8_lossy(&output.stdout).trim().to_string()
+        };
+        assert_eq!(probe(0), "1.0");
+        assert_eq!(probe(1), "2.0");
+        fs::write(&environments[0].1, "VERSION = '1.1'\n").unwrap();
+        assert_eq!(probe(0), "1.1");
+        assert_eq!(probe(1), "2.0");
+        fs::remove_dir_all(fixture.path().join("app-a")).unwrap();
+        assert_eq!(probe(1), "2.0");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_runtime_linked_to_another_app_is_rejected() {
+        use std::os::unix::fs::symlink;
+        let fixture = tempfile::tempdir().unwrap();
+        let root = fixture.path().join("app-a");
+        let foreign = fixture.path().join("app-b/python");
+        fs::create_dir_all(root.join("runtime/bin")).unwrap();
+        fs::create_dir_all(foreign.parent().unwrap()).unwrap();
+        fs::write(&foreign, b"another app's interpreter").unwrap();
+        symlink(&foreign, root.join("runtime/bin/python3.12")).unwrap();
+        assert!(resolve_user_python(&root).is_none());
+    }
+
+    #[test]
+    fn platform_archive_name_is_specific_to_the_target() {
         if !cfg!(windows) {
-            assert!(!has_bundled_python_embed(None));
+            assert_eq!(EMBED_ZIP_NAME, "python-runtime.zip");
+        } else {
+            assert!(EMBED_ZIP_NAME.ends_with("-embed-amd64.zip"));
         }
     }
 
     #[test]
-    fn resolve_user_python_prefers_runtime_over_venv() {
+    fn resolve_user_python_rejects_external_base_venv() {
         let stamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
@@ -259,11 +341,7 @@ mod tests {
             fs::create_dir_all(root.join("runtime")).unwrap();
             fs::create_dir_all(root.join(".venv/Scripts")).unwrap();
             fs::write(root.join(".venv/Scripts/python.exe"), b"legacy").unwrap();
-            let legacy = resolve_user_python(&root).unwrap();
-            assert!(
-                legacy.ends_with(".venv\\Scripts\\python.exe")
-                    || legacy.ends_with(".venv/Scripts/python.exe")
-            );
+            assert!(resolve_user_python(&root).is_none());
             fs::write(root.join("runtime/python.exe"), b"embed").unwrap();
             let py = resolve_user_python(&root).unwrap();
             assert!(py.ends_with("runtime\\python.exe") || py.ends_with("runtime/python.exe"));
@@ -273,9 +351,10 @@ mod tests {
             fs::create_dir_all(root.join("runtime/bin")).unwrap();
             fs::create_dir_all(root.join(".venv/bin")).unwrap();
             fs::write(root.join(".venv/bin/python"), b"legacy").unwrap();
-            fs::write(root.join("runtime/bin/python"), b"embed").unwrap();
+            assert!(resolve_user_python(&root).is_none());
+            fs::write(root.join("runtime/bin/python3.12"), b"embed").unwrap();
             let py = resolve_user_python(&root).unwrap();
-            assert!(py.ends_with("runtime/bin/python"));
+            assert!(py.ends_with("runtime/bin/python3.12"));
         }
         let _ = fs::remove_dir_all(&root);
     }

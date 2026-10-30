@@ -3,11 +3,11 @@
 ## Policy
 
 - Plugins install into Studio’s managed data root. Normal sidecar extras use the internal Python runtime; ACE-Step has an isolated runtime under `data/addons/acestep`.
-- Canvas uses the internal Python renderer and a Studio WebView panel. It never installs or starts AI Canvas Tool as another application. Current internal Canvas support renders artwork to a 720 × 1280 H.264 MP4 loop, 3–8 seconds. The external Canvas application's AI-video editing features are not imported.
+- Music Studio plugins are limited to music, audio and their required tools. FLUX, BLIP/CLIP image analysis and Canvas belong to ai-pic-studio and are excluded from Music Studio installation, startup provisioning and component updates.
 - External ACE-Step checkout discovery and service URLs are ignored. The internal ACE-Step process uses a private loopback port and session authentication, and closes with Studio.
 - Optional external vocal APIs and arbitrary DiffSinger command launchers are disabled in the Studio host. RVC inference uses the installed internal Python package. DiffSinger and MFA executables must belong to the managed addons/tools directories; model/audio files remain user data.
 - MFA, RVC, DiffSinger, Java and FFmpeg have managed Install actions. A pinned, SHA-256-verified micromamba binary installs separate conda-forge environments under `tools/{mfa,java,ffmpeg}/runtime` and `addons/{vocal-rvc,diffsinger}/runtime`. Package caches remain under `tools/.cache`; no shell profile or global PATH is changed. Updates refresh only explicitly installed components; deactivation preserves cached files.
-- DiffSinger installs upstream v2.5.1 in `addons/diffsinger/source` with its own Python 3.10, NumPy 1.26 and PyTorch 2.2.2 baseline (CPU on Windows/Linux, native PyTorch on macOS). Voice/acoustic, variance and vocoder checkpoints are separate, user-selected assets. An installed engine is not reported as ready for singing without voice configuration and checkpoints.
+- DiffSinger installs upstream v2.5.1 in `addons/diffsinger/source` with its own Python 3.10, NumPy 1.26 and PyTorch 2.2.2 baseline (CPU on Windows/Linux, native PyTorch on macOS). Its default Yohji ONNX voice lives separately under `addons/diffsinger/voices/studio-default`; custom acoustic, variance and vocoder checkpoints remain user-selected assets. An installed engine is not reported as ready for singing without a complete default or custom voice profile.
 - Windows embeddable Python resources are never selected by the macOS/Linux bootstrap. Those platforms create a native venv with available Python 3.10–3.12. The Windows archive download is skipped when building on another host.
 
 ## Windows installer
@@ -24,7 +24,7 @@ The machine installer requires normal Windows administrator confirmation. This p
 
 ## Uninstall and retained data
 
-Studio’s registered files and its installation ownership record are removed by the uninstaller. Cached plugin dependencies/checkpoints, projects, profiles and exports are preserved for reuse; they are not another registered application installation. Canvas and ACE-Step activation markers in the installation’s colocated data folder are deactivated. Externally selected `STUDIO_DATA_DIR` test profiles are preserved.
+Studio’s registered files and its installation ownership record are removed by the uninstaller. Cached plugin dependencies/checkpoints, projects, profiles and exports are preserved for reuse; they are not another registered application installation. ACE-Step activation markers in the installation’s colocated data folder are deactivated. Externally selected `STUDIO_DATA_DIR` test profiles are preserved.
 
 ## ACE-Step provisioning
 
@@ -36,6 +36,6 @@ Before provisioning checkpoints or recording activation, shared-runtime installe
 
 On an NVIDIA machine, the desktop installer checks CUDA in a fresh Python process after dependency installation. If unavailable, it installs binary torch/torchaudio wheels from the exclusive CUDA index and checks again. `AIMC_FORCE_CPU=1` opts out; `AIMC_TORCH_CUDA_INDEX` overrides the default cu126 index. The development scripts also use the exclusive index so a newer CPU wheel from PyPI cannot win resolution.
 
-Studio installs RVC in its own Python 3.10 environment with pip 24.0, NumPy 1.23.5 and PyTorch 2.2.2. This keeps its legacy Fairseq dependencies out of the shared sidecar runtime. Installation checks `RVCInference` and prepares the base encoders, but a user-selected voice checkpoint is still required. RVC and DiffSinger show **Voice setup required** when the engine is installed and its voice is incomplete. See [managed voice configuration](managed-tools.md).
+Studio installs RVC in its own Python 3.10 environment with pip 24.0, NumPy 1.23.5 and PyTorch 2.2.2. This keeps its legacy Fairseq dependencies out of the shared sidecar runtime. Installation checks `RVCInference`, prepares base encoders and verifies a pinned default voice checkpoint and index. DiffSinger additionally provisions the verified Yohji ONNX profile, with its personal/non-commercial terms and creator credits retained. Explicit custom voice selections take priority over defaults. Incomplete profiles still show **Voice setup required**. See [managed voice configuration](managed-tools.md).
 
-FLUX model downloads require the user's Hugging Face account permissions. Studio stores connected credentials in its own model cache and gives them priority over inherited credentials. A blocked download provides access instructions; completed cached models are reused. See [FLUX access setup](managed-tools.md#flux-album-cover-downloads-401-unauthorized).
+The image-model migration preserves model files and provenance under ai-pic-studio's storage. Shared audio dependencies and custom voice selections remain with Music Studio. See [product separation](product-separation-2026-10-30.md).

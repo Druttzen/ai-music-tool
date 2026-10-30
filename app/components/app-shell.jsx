@@ -57,7 +57,7 @@ export function AppHeader({ appVersion, avgScore, saveStatus, statusPulseKey = 0
           Prompt Control Room
         </h1>
         <p className="mt-2 max-w-2xl text-white/55">
-          Level 2 prompt engine: Suno guided path, local track and image analyzers (waveforms,
+          Level 2 prompt engine: Suno guided path, local track analyzers (waveforms,
           highlight, merge), EBU R128 loudness (short-term / momentary in Studio), Preview monitor
           (A/B, spectrum, preview EQ), studio export WAV16/24/32 · FLAC · MP3 · AAC/M4A with ALAC/CAF
           decode, presets, variations, history, and Pro Mode.

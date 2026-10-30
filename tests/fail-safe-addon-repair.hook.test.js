@@ -51,19 +51,19 @@ it("keeps the installation failure active when installation claims success but t
 });
 
 it("shows model-access guidance when a retry discovers a gated download", async () => {
-  recordLocalFault({ source: "addons.install:cover", message: "Interrupted download" });
-  vi.mocked(installSidecarExtra).mockResolvedValue({ ok: false, error: "GatedRepoError: 401 Unauthorized" });
+  recordLocalFault({ source: "addons.install:classify", message: "Interrupted download" });
+  vi.mocked(installSidecarExtra).mockResolvedValue({ ok: false, error: "GatedRepoError: 401 Unauthorized https://huggingface.co/owner/audio-model" });
   const result = await remediateRuntimeIssues(issues());
   expect(result.ok).toBe(false);
   expect(result.steps[0].action).toBe("model-access");
-  expect(result.steps[0].actionUrl).toBe("https://huggingface.co/black-forest-labs/FLUX.1-schnell");
+  expect(result.steps[0].actionUrl).toBe("https://huggingface.co/owner/audio-model");
 });
 
 it("clears the access warning after the same plugin is manually installed and verified", () => {
-  const error = "GatedRepoError: 401 Unauthorized https://huggingface.co/black-forest-labs/FLUX.1-schnell/resolve/main/model_index.json";
+  const error = "GatedRepoError: 401 Unauthorized https://huggingface.co/owner/audio-model/resolve/main/model_index.json";
   recordLocalFault({ source: "ui.status", message: formatSidecarExtraInstallStatus({ ok: false, error }) });
-  recordLocalFault({ source: "addons.install:cover", message: error, stack: error });
+  recordLocalFault({ source: "addons.install:classify", message: error, stack: error });
   expect(issues().filter((issue) => issue.id === "sidecar_extra_install")).toHaveLength(1);
-  expect(confirmSidecarExtraInstalled("cover", { capabilities: [{ id: "cover", dependenciesInstalled: true, runtimeReady: true }] })).toBe(true);
+  expect(confirmSidecarExtraInstalled("classify", { capabilities: [{ id: "genre", dependenciesInstalled: true, runtimeReady: true }] })).toBe(true);
   expect(getActiveLocalFaults()).toHaveLength(0);
 });

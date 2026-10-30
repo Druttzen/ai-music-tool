@@ -749,6 +749,13 @@ Section Install
 
   !insertmacro CheckIfAppIsRunning "${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
 
+  ; Retired image plugins belong to Pic Studio; remove obsolete bundled code on upgrades.
+  Delete "$INSTDIR\resources\ai-sidecar\ai_sidecar\cover_generator.py"
+  Delete "$INSTDIR\resources\ai-sidecar\ai_sidecar\cover_ref_generator.py"
+  Delete "$INSTDIR\resources\ai-sidecar\ai_sidecar\cover_runtime.py"
+  Delete "$INSTDIR\resources\ai-sidecar\ai_sidecar\vision_analyzer.py"
+  Delete "$INSTDIR\resources\ai-sidecar\ai_sidecar\canvas_plugin.py"
+
   ; Copy main executable
   File "${MAINBINARYSRCPATH}"
 

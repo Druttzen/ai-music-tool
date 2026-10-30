@@ -4,7 +4,7 @@ Reverse-engineer a track you load in **Analyzers**, then generate a **cover** or
 **remix** entirely inside Studio. This does **not** build a Suno paste pack and
 does not call Suno.
 
-Album-art **Cover Tools** (FLUX) are unrelated — those make images, not songs.
+Album-art generation with FLUX belongs to ai-pic-studio. The local Cover / Remix workflow in Music Studio produces audio from a reference track.
 
 ## Modes
 

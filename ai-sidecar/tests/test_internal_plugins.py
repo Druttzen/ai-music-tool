@@ -19,12 +19,12 @@ def test_external_ace_is_ignored(tmp_path, monkeypatch):
 
 def test_plugins_require_app_owned_manifest(tmp_path, monkeypatch):
     monkeypatch.setenv("STUDIO_DATA_DIR", str(tmp_path))
-    assert active_plugin("canvas") is None
-    activate("canvas")
-    root = plugin_root("canvas")
-    assert active_plugin("canvas") == root
-    (root / "plugin.json").write_text(json.dumps({"id": "canvas", "kind": "standalone"}))
-    assert active_plugin("canvas") is None
+    assert active_plugin("acestep") is None
+    activate("acestep")
+    root = plugin_root("acestep")
+    assert active_plugin("acestep") == root
+    (root / "plugin.json").write_text(json.dumps({"id": "acestep", "kind": "standalone"}))
+    assert active_plugin("acestep") is None
     with pytest.raises(ValueError):
         plugin_root("../outside")
 
@@ -45,26 +45,37 @@ def test_source_requires_pinned_checksum(tmp_path):
     with pytest.raises(RuntimeError, match="checksum"):
         extract_source(archive, tmp_path / "source")
 
-def test_canvas_renders_offline_mp4(tmp_path, monkeypatch):
+
+@pytest.mark.parametrize("manifest", [None, [], "invalid", 42])
+def test_damaged_plugin_manifest_is_inactive(tmp_path, monkeypatch, manifest):
     monkeypatch.setenv("STUDIO_DATA_DIR", str(tmp_path))
-    from PIL import Image
-    import av
-    from ai_sidecar.canvas_plugin import render
-    activate("canvas")
-    exports = tmp_path / "exports"
-    exports.mkdir()
-    art = exports / "art.png"
-    Image.new("RGB", (50, 50), "blue").save(art)
-    handoff = tmp_path / "handoff.json"
-    handoff.write_text(json.dumps({"track": {"albumArtPath": str(art)}, "canvas": {"durationSec": 3}}))
-    result = render(handoff)
-    assert result.is_file()
-    with av.open(str(result)) as media:
-        stream = media.streams.video[0]
-        assert (stream.width, stream.height) == (720, 1280)
-        assert stream.frames == 90
-    with pytest.raises(ValueError, match="handoff"):
-        render(tmp_path / "outside.json")
+    root = plugin_root("acestep")
+    root.mkdir(parents=True)
+    (root / "plugin.json").write_text(json.dumps(manifest), encoding="utf-8")
+    assert active_plugin("acestep") is None
+
+
+def test_failed_acestep_refresh_deactivates_and_keeps_cached_data(tmp_path, monkeypatch):
+    from ai_sidecar import internal_plugins as plugins
+    monkeypatch.setenv("STUDIO_DATA_DIR", str(tmp_path))
+    activate("acestep")
+    root = plugin_root("acestep")
+    source = root / "source"
+    source.mkdir()
+    (source / ".studio-source-verified").write_text(plugins.ACE_SHA256)
+    (source / "pyproject.toml").write_text("[project]")
+    (root / "source.zip").write_bytes(b"cached archive")
+    checkpoint = source / "checkpoints" / "voice.bin"
+    checkpoint.parent.mkdir()
+    checkpoint.write_bytes(b"cached weights")
+    def fail(*args):
+        raise RuntimeError("engine install failed")
+    monkeypatch.setattr(plugins, "run", fail)
+    with pytest.raises(RuntimeError, match="engine install failed"):
+        plugins.install_acestep()
+    assert active_plugin("acestep") is None
+    assert checkpoint.read_bytes() == b"cached weights"
+
 
 
 def test_offline_plugin_only_allows_loopback_network(monkeypatch):
@@ -83,3 +94,11 @@ def test_offline_plugin_only_allows_loopback_network(monkeypatch):
     with socket.socket() as sock:
         with pytest.raises(OSError, match="external network"):
             sock.connect(("8.8.8.8", 443))
+
+def test_canvas_plugin_belongs_to_picture_studio(tmp_path, monkeypatch):
+    monkeypatch.setenv("STUDIO_DATA_DIR", str(tmp_path))
+    with pytest.raises(ValueError):
+        plugin_root("canvas")
+    with pytest.raises(ValueError):
+        activate("canvas")
+    assert not (tmp_path / "addons" / "canvas").exists()

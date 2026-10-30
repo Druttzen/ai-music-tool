@@ -3,17 +3,12 @@
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { AudioTrackEditor } from "./audio-track-editor";
 import { DropBox, Panel } from "./ui-blocks";
-import { getImageAnalyzerDisclaimer } from "../lib/analyzer-disclaimer";
-import {
-  SUPPORTED_AUDIO_ACCEPT,
-  SUPPORTED_AUDIO_LABEL,
-  SUPPORTED_IMAGE_ACCEPT,
-  SUPPORTED_IMAGE_LABEL,
-} from "../lib/analyzer-file-types";
+
+import { SUPPORTED_AUDIO_ACCEPT, SUPPORTED_AUDIO_LABEL } from "../lib/analyzer-file-types";
 import { buildMoodWords } from "../lib/music-helpers";
 import { buildMusicGenPrompt } from "../lib/musicgen-prompt";
 import { LocalGeneratePanel } from "./local-generate-panel";
-import { VocalTransformControls } from "./vocal-transform-controls";
+
 import { LocalCoverRemixControls } from "./local-cover-remix-controls";
 import { musicGenInstallHint, missingSidecarInstallHints } from "../lib/sidecar-capabilities";
 import { fetchSidecarHealth } from "../lib/sidecar-bridge";
@@ -36,7 +31,7 @@ import {
   useProjectWorkspaceProjectState,
   useProjectWorkspacePromptState,
 } from "../context/project-workspace-context";
-import { buildSunoV55StyleFromImageAnalysis } from "../lib/image-to-suno-style";
+
 import { buildSunoV55StyleFromAudioAnalysis } from "../lib/audio-to-suno-style";
 import { isCoProducerLlmReady } from "../lib/co-producer-llm";
 
@@ -52,15 +47,12 @@ export const CenterAnalyzersPanel = memo(function CenterAnalyzersPanel() {
     sidecarVocalTransformAvailable,
     audioAnalysis,
     analyzeAudioBusy,
-    analyzeImageBusy,
     audioPreviewUrl,
     audioLoudness,
     audioLoudnessBusy,
     audioStereoPhase,
     audioExportBusy,
     audioExportProgress,
-    imageAnalysis,
-    imagePreview,
     stemSeparationBusy,
     stemSeparationStems,
     generateMusicCanCancel,
@@ -74,7 +66,6 @@ export const CenterAnalyzersPanel = memo(function CenterAnalyzersPanel() {
   } = useProjectWorkspaceAnalyzerState();
   const {
     analyzeAudioFile,
-    analyzeImageFile,
     updateAudioAnalysis,
     captureSnapshot,
     applyAudioToSunoStyle,
@@ -91,9 +82,7 @@ export const CenterAnalyzersPanel = memo(function CenterAnalyzersPanel() {
     generateSongFromPrompt,
     transformVocalsOnTrack,
     runLocalCoverRemix,
-    applyImageToSunoStyle,
     copyToClipboard,
-    openInCanvasTool,
     setStatusWithTime,
     refreshSidecarCapabilities,
   } = useProjectWorkspaceActions();
@@ -157,10 +146,7 @@ export const CenterAnalyzersPanel = memo(function CenterAnalyzersPanel() {
     [refreshSidecarCapabilities, setStatusWithTime],
   );
 
-  const imageStylePreview = useMemo(
-    () => (imageAnalysis ? buildSunoV55StyleFromImageAnalysis(imageAnalysis).styleLine : ""),
-    [imageAnalysis],
-  );
+
   const audioStylePreview = useMemo(
     () => (audioAnalysis ? buildSunoV55StyleFromAudioAnalysis(audioAnalysis).styleLine : ""),
     [audioAnalysis],
@@ -409,76 +395,12 @@ export const CenterAnalyzersPanel = memo(function CenterAnalyzersPanel() {
               </>
             ) : null}
           </DropBox>
-          <DropBox
-            title="Drop Image File"
-            hint={SUPPORTED_IMAGE_LABEL}
-            accept={SUPPORTED_IMAGE_ACCEPT}
-            onFile={analyzeImageFile}
-            busy={analyzeImageBusy}
-          >
-            {imagePreview ? (
-              /* eslint-disable-next-line @next/next/no-img-element -- blob Object URLs from analyzer */
-              <img
-                src={imagePreview}
-                alt="Image preview"
-                className="mx-auto mt-3 max-h-40 rounded-2xl object-contain"
-              />
-            ) : null}
-            {imagePreview ? (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  void openInCanvasTool();
-                }}
-                className="mt-3 w-full rounded-2xl border border-emerald-400/45 bg-emerald-500/20 py-2.5 text-xs font-bold text-emerald-50 hover:bg-emerald-500/30"
-              >
-                Open Canvas plugin → Spotify loop
-              </button>
-            ) : (
-              <p className="mt-3 text-[10px] text-white/45">
-                Activate the internal{" "}
-                  <span className="font-bold text-emerald-200/90">Canvas plugin</span> in{" "}
-                  <span className="font-bold text-white/70">Plugins</span>, then drop artwork here
-                  to create a Spotify loop inside Studio.
-              </p>
-            )}
-            {imageAnalysis ? (
-              <div className="mt-3 text-left">
-                <p className="mb-2 rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-[10px] leading-relaxed text-amber-100/90">
-                  {getImageAnalyzerDisclaimer(imageAnalysis)}
-                </p>
-                <div className="rounded-2xl bg-black/30 p-3 text-xs whitespace-pre-wrap text-white/70">
-                  {imageAnalysis.summary}
-                </div>
-                {imageStylePreview ? (
-                  <p className="mt-2 rounded-xl border border-fuchsia-400/25 bg-fuchsia-500/10 px-3 py-2 text-[10px] leading-relaxed text-fuchsia-50/90">
-                    <span className="font-bold text-fuchsia-100">Suno v6 Style preview:</span>{" "}
-                    {imageStylePreview}
-                    {llmStyleReady ? " · Co-Producer LLM will refine on merge" : ""}
-                  </p>
-                ) : null}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    captureSnapshot("before image merge");
-                    void applyImageToSunoStyle();
-                  }}
-                  className="mt-2 w-full rounded-2xl border border-fuchsia-400/40 bg-fuchsia-500/20 py-2 text-xs font-bold text-fuchsia-50 hover:bg-fuchsia-500/30"
-                >
-                  Build Suno v6 Style from image → merge
-                </button>
-              </div>
-            ) : null}
-          </DropBox>
+
         </div>
       </Panel>
 
       {sourcePrompt.trim() ? (
-        <Panel title="Extracted Source Prompt" hint="Copy only the prompt created from audio/image analysis.">
+        <Panel title="Extracted Source Prompt" hint="Copy only the prompt created from audio analysis.">
           <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-2xl border border-orange-300/20 bg-black/50 p-4 text-xs leading-relaxed text-orange-50">
             {sourcePrompt}
           </pre>

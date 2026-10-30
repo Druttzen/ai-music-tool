@@ -12,7 +12,7 @@ use crate::process_progress::{
 };
 use crate::sidecar_manager::SidecarManager;
 use crate::sidecar_userdata::{
-    find_system_python_310_312, install_extra_into_user_venv,
+    install_extra_into_user_venv,
     detect_installed_extras_from_venv, load_installed_extras, record_installed_extra,
     resolve_package_source, uninstall_extra_from_user_venv, user_sidecar_root, user_venv_python,
 };
@@ -43,9 +43,6 @@ fn script_stem(extra_id: &str) -> Option<&'static str> {
         "generate" => Some("install-sidecar-generate"),
         "acestep" | "acest" => Some("install-sidecar-acestep"),
         "classify" => Some("install-sidecar-classify"),
-        "vision" => Some("install-sidecar-vision"),
-        "cover" => Some("install-sidecar-cover"),
-        "cover-ref" => Some("install-sidecar-cover-ref"),
         "vocal" => Some("install-sidecar-vocal"),
         "vocal-ml" => Some("install-sidecar-vocal-ml"),
         "vocal-rvc" => Some("install-sidecar-vocal-rvc"),
@@ -75,9 +72,6 @@ pub(crate) fn known_extra_ids() -> &'static [&'static str] {
         "generate",
         "acestep",
         "classify",
-        "vision",
-        "cover",
-        "cover-ref",
         "vocal",
         "vocal-ml",
         "vocal-rvc",
@@ -244,25 +238,10 @@ fn probe_install_env(app: &AppHandle) -> SidecarExtraInstallEnv {
     }
 
     if has_pkg && !has_embed {
-        // Checkout fallback: system Python still OK for contributors without the embed cache.
-        if find_system_python_310_312().is_some() {
-            return SidecarExtraInstallEnv {
-                mode: "user-data-bootstrap".to_string(),
-                writable: true,
-                message: format!(
-                    "First Install will create a writable sidecar venv next to the app at {} (checkout Python 3.10–3.12).",
-                    app_layout::sidecar_dir(Some(app)).unwrap_or_else(|_| std::path::PathBuf::from("data/sidecar")).display()
-                ),
-            };
-        }
         return SidecarExtraInstallEnv {
             mode: "bundled-readonly".to_string(),
             writable: false,
-            message: if cfg!(windows) {
-                "Bundled python-embed zip missing — run npm run fetch:python-embed before packaging, or use a checkout with Python 3.10–3.12."
-            } else {
-                "Python 3.10–3.12 is required on PATH to provision the app-managed sidecar environment."
-            }.to_string(),
+            message: "Bundled app-owned Python is missing. Repair Studio, or run npm run fetch:python-embed before packaging. Global Python is not used.".to_string(),
         };
     }
 
@@ -374,7 +353,10 @@ mod tests {
     fn script_stem_covers_allowlist() {
         assert_eq!(script_stem("generate"), Some("install-sidecar-generate"));
         assert_eq!(script_stem("acestep"), Some("install-sidecar-acestep"));
-        assert_eq!(script_stem("cover-ref"), Some("install-sidecar-cover-ref"));
+        for id in ["cover", "cover-ref", "vision", "canvas"] {
+            assert!(script_stem(id).is_none());
+            assert!(!known_extra_ids().contains(&id));
+        }
         assert_eq!(script_stem("vocal-ml"), Some("install-sidecar-vocal-ml"));
         assert!(script_stem("nope").is_none());
     }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { isDesktopAddonHost } from "../lib/canvas-addon-client";
+import { isDesktopAddonHost } from "../lib/desktop-addon-host";
 
 /**
  * Desktop host (Tauri / Electron) after mount only.

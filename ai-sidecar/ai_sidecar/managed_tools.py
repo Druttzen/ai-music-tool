@@ -66,6 +66,15 @@ def owned_path(*parts: str) -> Path:
     return target
 
 
+def is_owned_executable(raw: str) -> bool:
+    """Custom tools must use an existing absolute path inside this app's data."""
+    try:
+        path = Path(raw)
+        return path.is_absolute() and path.is_file() and path.resolve().is_relative_to(data_root())
+    except (OSError, RuntimeError, ValueError):
+        return False
+
+
 def tool_root(tool: str) -> Path:
     if tool not in TOOL_IDS:
         raise ValueError(f"Unknown managed tool: {tool}")
@@ -191,7 +200,7 @@ def required_files(tool: str) -> list[Path]:
 def installed(tool: str) -> bool:
     try:
         manifest = json.loads((tool_root(tool) / "tool.json").read_text(encoding="utf-8"))
-        return (manifest.get("owner") == OWNER and manifest.get("id") == tool
+        return (isinstance(manifest, dict) and manifest.get("owner") == OWNER and manifest.get("id") == tool
                 and all(path.is_file() for path in required_files(tool)))
     except (OSError, ValueError, RuntimeError):
         return False
@@ -244,6 +253,8 @@ def install(tool: str) -> None:
     if tool == "vocal-rvc":
         from .rvc_runtime import install_runtime
         install_runtime()
+        from .default_profiles import install_rvc_default
+        install_rvc_default()
     elif tool == "mfa":
         run(command(tool, "mfa", "version"), tool=tool)
         # MFA's discovery command scans GitHub releases and can exhaust the
@@ -282,6 +293,8 @@ def install(tool: str) -> None:
         run(command(tool, "python", "-c", "import torch, librosa, lightning, pyworld, parselmouth; from inference.ds_acoustic import DiffSingerAcousticInfer"), tool=tool, cwd=source)
         run(command(tool, "python", "scripts/infer.py", "acoustic", "--help"), tool=tool, cwd=source)
         run(command(tool, "python", "scripts/infer.py", "variance", "--help"), tool=tool, cwd=source)
+        from .default_profiles import install_diffsinger_default
+        install_diffsinger_default()
     else:
         run(command(tool, tool, "-version"), tool=tool)
         if tool == "ffmpeg":
@@ -299,6 +312,9 @@ def install(tool: str) -> None:
 
 def configure() -> None:
     """Reconnect managed engines on every sidecar start, without editing global env."""
+    if installed("vocal-rvc"):
+        from .default_profiles import configure_rvc_default
+        configure_rvc_default()
     for tool in ("ffmpeg", "java"):
         if installed(tool):
             prefix = runtime_prefix(tool)

@@ -145,7 +145,7 @@ dependencies = [
 
 [[package]]
 name = "dsp-core"
-version = "0.50.76"
+version = "0.50.78"
 dependencies = [
  "anyhow",
  "ebur128",

@@ -5,14 +5,9 @@ import { beginProcess } from "../../lib/process-status";
 import { advanceAnalyzerEpoch } from "../../lib/analyzer-operation-epoch";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { buildAudioSunoV55Patch, buildSunoV55StyleFromAudioAnalysis } from "../../lib/audio-to-suno-style";
-import { buildImageSunoV55Patch, buildSunoV55StyleFromImageAnalysis } from "../../lib/image-to-suno-style";
+
 import { refineSunoStyleWithLlmOrHeuristic } from "../../lib/analyzer-suno-style-llm";
-import {
-  isSupportedAudioFile,
-  isSupportedImageFile,
-  SUPPORTED_AUDIO_LABEL,
-  SUPPORTED_IMAGE_LABEL,
-} from "../../lib/analyzer-file-types";
+import { isSupportedAudioFile, SUPPORTED_AUDIO_LABEL } from "../../lib/analyzer-file-types";
 import {
   audioFileMatchesAnalysis,
   deleteAudioCacheEntries,
@@ -32,15 +27,9 @@ import {
 } from "../../lib/audio-analyzer";
 import { getAudioAnalyzerReadyMessage } from "../../lib/analyzer-disclaimer";
 import { mergeSidecarAnalysis, buildSidecarFallbackReport, mergeSonicSignature } from "../../lib/audio-analyzer-sidecar";
-import { analyzeImagePixelData } from "../../lib/image-analyzer";
-import { mergeSidecarImageAnalysis } from "../../lib/image-analyzer-sidecar";
-import {
-  analyzeAudioViaSidecar,
-  analyzeImageViaSidecar,
-  fetchSidecarHealth,
-  fetchSonicSignatureViaSidecar,
-  waitForSidecar,
-} from "../../lib/sidecar-bridge";
+
+
+import { analyzeAudioViaSidecar, fetchSonicSignatureViaSidecar, waitForSidecar } from "../../lib/sidecar-bridge";
 import { measureIntegratedLoudness } from "../../lib/lufs-meter";
 import { isTauriApp, measureLoudnessBytes, measureStereoPhaseBytes } from "../../lib/dsp-bridge";
 import { decodeAnalyzerAudioBuffer } from "../../lib/decode-analyzer-audio";
@@ -663,142 +652,9 @@ export function useAnalyzerMedia({
     setStatusWithTime,
   ]);
 
-  const applyImageToSunoStyle = useCallback(async () => {
-    if (!imageAnalysis) {
-      setStatusWithTime("No image analysis yet");
-      return { status: "failed", message: "No image analysis yet" };
-    }
-    const heuristic = buildSunoV55StyleFromImageAnalysis(imageAnalysis);
-    const built = await refineCurrentAnalyzerStyle(
-      "image",
-      heuristic,
-      imageAnalysis,
-    );
-    if (!built) return { status: "cancelled", message: "Analyzer changed before the merge completed" };
-    applyAnalyzerPatch(buildImageSunoV55Patch(imageAnalysis, built));
+  const applyImageToSunoStyle = useCallback(async () => { throw new Error("Image tools have moved to ai-pic-studio"); }, []);
 
-    const via = built.source === "llm" ? " (LLM refined)" : "";
-    if (promptEngine === "Suno-like") {
-      navigateToPolishStep();
-      setStatusWithTime(`Image → Suno v6 Style merged${via} — guided path: Polish`);
-    } else {
-      setStatusWithTime(`Image → Suno v6 Style merged${via} — Style buffer filled`);
-    }
-    return { status: "completed", message: "Image style merged" };
-  }, [
-    applyAnalyzerPatch,
-    imageAnalysis,
-    navigateToPolishStep,
-    promptEngine,
-    refineCurrentAnalyzerStyle,
-    setStatusWithTime,
-  ]);
-
-  const analyzeImageFile = useCallback(
-    async (file) => {
-      if (imageBusyRef.current) {
-        setStatusWithTime("Image analysis already in progress", "info");
-        return;
-      }
-      if (!isSupportedImageFile(file)) {
-        setStatusWithTime(`Use ${SUPPORTED_IMAGE_LABEL} only for image analysis`);
-        applyAnalyzerPatch({
-          notes: `Image analyzer accepts ${SUPPORTED_IMAGE_LABEL} (check file extension or MIME type).`,
-        });
-        return;
-      }
-      const generation = ++imageAnalysisGenerationRef.current;
-      const isCurrent = () => imageAnalysisGenerationRef.current === generation;
-      imageBusyRef.current = true;
-      cancelAnalyzerStyleMerge();
-      setAnalyzeImageBusy(true);
-      const process = beginProcess(`Image analysis · ${file.name}`);
-      try {
-        process.progress({ phase: "Reading image colours", pct: null });
-        setStatusWithTime("Analyzing image...");
-        const url = URL.createObjectURL(file);
-        if (imagePreviewUrlRef.current) URL.revokeObjectURL(imagePreviewUrlRef.current);
-        imagePreviewUrlRef.current = url;
-        setImagePreview(url);
-
-        const pixelReport = await new Promise((resolve, reject) => {
-          const img = new Image();
-          img.onload = () => {
-            try {
-              const canvas = canvasRef.current || document.createElement("canvas");
-              const ctx = canvas.getContext("2d");
-              const w = 160;
-              const h = Math.max(1, Math.round((img.height / img.width) * w));
-              canvas.width = w;
-              canvas.height = h;
-              ctx.drawImage(img, 0, 0, w, h);
-              const data = ctx.getImageData(0, 0, w, h).data;
-              resolve(analyzeImagePixelData(data, file.name));
-            } catch (err) {
-              reject(err);
-            }
-          };
-          img.onerror = () => reject(new Error("image decode failed"));
-          img.src = url;
-        });
-        if (!isCurrent()) return;
-
-        let finalReport = pixelReport;
-        let sidecarStatusMsg = null;
-        let sidecarStatusType = "success";
-        process.progress({ phase: "Waiting for image analysis engine", pct: null });
-        const sidecarReady = await waitForSidecar(45_000);
-        if (!isCurrent()) return;
-        const health = sidecarReady ? await fetchSidecarHealth() : null;
-        if (!isCurrent()) return;
-        if (sidecarReady && health?.vision_available) {
-          try {
-            const sidecar = await analyzeImageViaSidecar(file, file.name, { caption: true });
-            if (!isCurrent()) return;
-            finalReport = mergeSidecarImageAnalysis(pixelReport, sidecar);
-          } catch (err) {
-            const msg = err instanceof Error ? err.message : "Sidecar image analyze failed";
-            sidecarStatusMsg = `Palette report only — ${msg.slice(0, 80)}`;
-            sidecarStatusType = "warning";
-          }
-        } else if (!sidecarReady) {
-          sidecarStatusMsg = "Palette-only — vision sidecar unavailable";
-          sidecarStatusType = "warning";
-        } else if (!health?.vision_available) {
-          sidecarStatusMsg = "Palette-only — npm run sidecar:vision for BLIP captions";
-          sidecarStatusType = "warning";
-        }
-
-        if (!isCurrent()) return;
-        setImageAnalysis(finalReport);
-        process.finish();
-        setStatusWithTime(
-          sidecarStatusMsg ??
-            (finalReport.analysisEngine === "pixel+blip"
-              ? "Image ready (palette + BLIP caption) — add to style below when you want it in Suno fields"
-              : "Image ready — add to style below when you want it in Suno fields"),
-          sidecarStatusType,
-        );
-      } catch (error) {
-        process.finish("error", error instanceof Error ? error.message : "Image analysis failed");
-        if (!isCurrent()) return;
-        setStatusWithTime("Image analysis failed", "error");
-      } finally {
-        process.finish("cancelled");
-        if (isCurrent()) {
-          imageBusyRef.current = false;
-          setAnalyzeImageBusy(false);
-        }
-      }
-    },
-    [
-      cancelAnalyzerStyleMerge,
-      applyAnalyzerPatch,
-      canvasRef,
-      imagePreviewUrlRef,
-      setStatusWithTime,
-    ],
-  );
+  const analyzeImageFile = useCallback(async () => { throw new Error("Image tools have moved to ai-pic-studio"); }, []);
 
   const setAudioAnalysisNormalized = useCallback((value) => {
     advanceAnalyzerEpoch(audioEpochRef);

@@ -1,7 +1,7 @@
 {
   "name": "ai-music-tool",
-  "version": "0.50.76",
-  "description": "AI Music Creator — Suno guided path, local analyzers, EBU R128, Preview monitor, studio WAV/FLAC/MP3/M4A export",
+  "version": "0.50.78",
+  "description": "AI Music Creator \u2014 Suno guided path, local analyzers, EBU R128, Preview monitor, studio WAV/FLAC/MP3/M4A export",
   "author": "DJ M@D",
   "private": true,
   "scripts": {
@@ -37,9 +37,6 @@
     "sidecar:vocal-ml": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-sidecar-vocal-ml.ps1",
     "sidecar:vocal-rvc": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-sidecar-vocal-rvc.ps1",
     "sidecar:generate": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-sidecar-generate.ps1",
-    "sidecar:vision": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-sidecar-vision.ps1",
-    "sidecar:cover": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-sidecar-cover.ps1",
-    "sidecar:cover-ref": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-sidecar-cover-ref.ps1",
     "sidecar:classify": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-sidecar-classify.ps1",
     "sidecar:acestep": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-sidecar-acestep.ps1",
     "sidecar:composer": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-sidecar-composer.ps1",

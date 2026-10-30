@@ -4,7 +4,7 @@ import { runProcess, listenProcessEvent } from "./process-status";
  * In-app install for opt-in sidecar extras (dev / writable ai-sidecar/.venv).
  */
 import { isTauriApp } from "./dsp-bridge";
-import { isDesktopAddonHost } from "./canvas-addon-client";
+import { isDesktopAddonHost } from "./desktop-addon-host";
 import { fetchSidecarHealth, fetchSidecarHealthInventory, resetSidecarHealthCache } from "./sidecar-bridge";
 import { reportCaughtError } from "./fail-safe-runtime-capture.js";
 import { describeSidecarInstallFailure } from "./sidecar-install-failure.js";
@@ -18,9 +18,6 @@ export const SIDECAR_EXTRA_NPM = {
   generate: "npm run sidecar:generate",
   acestep: "npm run sidecar:acestep",
   classify: "npm run sidecar:classify",
-  vision: "npm run sidecar:vision",
-  cover: "npm run sidecar:cover",
-  "cover-ref": "npm run sidecar:cover-ref",
   vocal: "npm run sidecar:vocal",
   "vocal-ml": "npm run sidecar:vocal-ml",
   "vocal-rvc": "npm run sidecar:vocal-rvc",
@@ -88,12 +85,6 @@ export function sidecarExtraHealthFlag(id) {
       return "acestep_available";
     case "classify":
       return "genre_available";
-    case "vision":
-      return "vision_available";
-    case "cover":
-      return "cover_available";
-    case "cover-ref":
-      return "cover_ref_available";
     case "vocal":
       return "vocal_ml_available";
     case "vocal-rvc":

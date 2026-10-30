@@ -17,7 +17,6 @@ _ACTIVE_OPERATIONS = 0
 # Only these routes count as tool use (/health probes do not extend the timer).
 _ACTIVITY_PATHS = frozenset({
     "/analyze",
-    "/analyze-image",
     "/separate",
     "/dev-session/ping",
     "/vocal-embed/plan",
@@ -29,8 +28,6 @@ _ACTIVITY_PATHS = frozenset({
     "/generate/melody",
     "/generate/song",
     "/vocal-transform",
-    "/cover",
-    "/cover-ref",
 })
 
 

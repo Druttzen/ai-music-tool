@@ -118,20 +118,20 @@ install_sidecar_extra() {
       return 1
     fi
   fi
-  # audiocraft pins torch==2.1.0 which conflicts with shared torch>=2.2 (stems/cover/vision).
+  # audiocraft pins torch==2.1.0 which conflicts with shared torch>=2.2 (stems/generate/classify).
   if [[ "$spec" == "generate" || "$spec" == "all" ]]; then
     echo "Installing audiocraft (MusicGen) with --no-deps to keep torch>=2.2..."
     "$SIDECAR_PIP" install "audiocraft>=1.3" --no-deps
   fi
   case ",${spec}," in
-    *,stems,*|*,stems-melband,*|*,generate,*|*,classify,*|*,vision,*|*,cover,*|*,cover-ref,*|*,vocal-ml,*|*,vocal-rvc,*|*,all,*)
+    *,stems,*|*,stems-melband,*|*,generate,*|*,classify,*|*,vocal-ml,*|*,vocal-rvc,*|*,all,*)
       ensure_sidecar_cuda_torch
       ;;
   esac
   local verify_extra
   local verify_extras="$spec"
   if [[ "$spec" == "all" ]]; then
-    verify_extras="stems,stems-melband,generate,classify,vision,cover,cover-ref,vocal,vocal-ml"
+    verify_extras="stems,stems-melband,generate,classify,vocal,vocal-ml"
   fi
   local -a verify_parts
   IFS=',' read -r -a verify_parts <<< "$verify_extras"

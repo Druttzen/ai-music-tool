@@ -40,14 +40,3 @@ def test_legacy_demucs_checkpoint_remains_supported(tmp_path, monkeypatch):
     checkpoint.parent.mkdir(parents=True)
     checkpoint.write_bytes(b"checkpoint")
     assert demucs_cached()
-
-
-def test_flux_install_downloads_diffusers_components_without_duplicate_original_weights(monkeypatch):
-    from ai_sidecar import model_readiness
-    calls = []
-    monkeypatch.setattr(model_readiness, "_download_hf_snapshot", lambda name, **kwargs: calls.append((name, kwargs)))
-    monkeypatch.setattr(model_readiness, "readiness", lambda cap: {"models": {"black-forest-labs/FLUX.1-schnell": False}, "offlineReady": True})
-    model_readiness.provision("cover")
-    patterns = calls[0][1]["allow_patterns"]
-    assert "transformer/*" in patterns and "vae/*" in patterns
-    assert "ae.safetensors" not in patterns and "*" not in patterns

@@ -28,7 +28,8 @@ assert b"studio-java-ok" in java.stdout
 configure()
 from ai_sidecar.vocal_align import mfa_ready
 from ai_sidecar.diffsinger_openvpi import openvpi_root
+from ai_sidecar.vocal_ml_models import diffsinger_ready
 assert mfa_ready()
 assert openvpi_root() == root / "addons/diffsinger/source"
 print(json.dumps({"dataRoot": str(root), "javaProgram": "passed", "ffmpeg48kHz": "passed", "mfa": "ready",
-                  "diffsinger": "engine installed; voice checkpoints required"}))
+                  "diffsinger": "ready" if diffsinger_ready() else "engine installed; voice setup required"}))

@@ -173,9 +173,6 @@ pub fn profile_dir(app: Option<&AppHandle>) -> Result<PathBuf, String> {
     Ok(studio_layout(app)?.profile)
 }
 
-pub fn canvas_addon_dir(app: Option<&AppHandle>) -> Result<PathBuf, String> {
-    Ok(addons_dir(app)?.join("canvas"))
-}
 
 /// Legacy AppData sidecar from 0.50.x (used only if the new folder has no venv yet).
 pub fn legacy_appdata_sidecar_root() -> Option<PathBuf> {
@@ -196,7 +193,6 @@ pub fn prepare_app_layout() {
         &layout.tools,
         &layout.archives,
         &layout.exports,
-        &layout.addons.join("canvas"),
         &layout.sidecar.join("runtime"),
         &layout.sidecar.join("tmp"),
         &sidecar_cache.join("huggingface"),

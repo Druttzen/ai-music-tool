@@ -100,9 +100,8 @@ export function mergeAnalyzerRuleLine(rules, kind, compactLine) {
 /**
  * Comma-separated style tokens from analyzer suggestions — paste-ready for Suno Style.
  * @param {object|null} audioAnalysis
- * @param {object|null} imageAnalysis
  */
-export function buildUsableAnalyzerStylePrompt(audioAnalysis, imageAnalysis) {
+export function buildUsableAnalyzerStylePrompt(audioAnalysis) {
   const tokens = [];
   const add = (arr) => {
     for (const x of arr || []) {
@@ -122,19 +121,6 @@ export function buildUsableAnalyzerStylePrompt(audioAnalysis, imageAnalysis) {
     add(audioAnalysis.suggestedRhythms);
     const v = normalizeSpace(audioAnalysis.vocals ?? "");
     if (v && v !== "—") tokens.push(v);
-  }
-
-  if (imageAnalysis) {
-    add(imageAnalysis.suggestedGenres);
-    const mood = normalizeSpace(imageAnalysis.visualMood ?? "");
-    if (mood) tokens.push(mood);
-    const caption = normalizeSpace(imageAnalysis.caption ?? "");
-    if (caption) tokens.push(caption.slice(0, 120));
-    add(imageAnalysis.suggestedSounds);
-    add(imageAnalysis.suggestedRhythms);
-    if (Array.isArray(imageAnalysis.clipTags)) {
-      add(imageAnalysis.clipTags.slice(0, 3).map((t) => t.label));
-    }
   }
 
   return uniq(tokens).join(", ");
@@ -219,49 +205,6 @@ export function compactAudioStyleRule(a) {
 }
 
 /**
- * Image DNA → compact visual metrics + merged palette (genres/rhythms/sounds caps) + full mood-slider patch as MS: vector.
- * @param {object} img - imageAnalysis from page state
- */
-export function compactImageStyleRule(img) {
-  if (!img) return "";
-  const mood = normalizeSpace(img.visualMood || "visual");
-  const rgb = normalizeSpace(img.avgColor || "").replace(/\s/g, "");
-  const br = Math.round(Number(img.brightness) || 0);
-  const sat = Math.round(Number(img.saturation) || 0);
-  const con = Math.round(Number(img.contrast) || 0);
-
-  const ms = img.moodSuggestion || {};
-  const moodVec =
-    typeof ms.energy === "number"
-      ? `MS:${clamp(ms.energy)},${clamp(ms.aggression)},${clamp(ms.darkness)},${clamp(ms.emotion)},${clamp(ms.complexity)},${clamp(ms.space)}`
-      : "";
-
-  const genres = uniq(img.suggestedGenres || [])
-    .slice(0, GUIDED_MAX_GENRES)
-    .join("+");
-  const rhythms = uniq(img.suggestedRhythms || [])
-    .slice(0, GUIDED_MAX_RHYTHMS)
-    .join("+");
-  const sounds = uniq(img.suggestedSounds || [])
-    .slice(0, GUIDED_MAX_SOUNDS)
-    .join(",");
-
-  const vis = rgb ? `${rgb} Br${br} Sa${sat} Co${con}` : `Br${br} Sa${sat} Co${con}`;
-  const parts = [
-    mood,
-    vis,
-    moodVec,
-    img.caption ? `CAP:${normalizeSpace(String(img.caption).slice(0, 72))}` : "",
-    genres ? `G:${genres}` : "",
-    rhythms || "",
-    sounds || "",
-  ].filter(Boolean);
-
-  const core = parts.join(" │ ");
-  return truncateAnalyzerRuleLine(`IMAGE: ${core}`);
-}
-
-/**
  * Merge analyzer genres/sounds/rhythms with existing selections under guided caps.
  */
 export function mergeGuidedGenres(prev, incoming) {
@@ -332,19 +275,6 @@ export function mergeAudioHighlightIntoNotes(prev, analysis, formatTime) {
 }
 
 /**
- * @param {string} prev
- * @param {string} visualMood
- */
-export function mergeImageMoodIntoIdea(prev, visualMood) {
-  const add = `Inspired by image: ${visualMood}`;
-  const p = (prev || "").trim();
-  if (!p) return add;
-  if (p.toLowerCase().includes("inspired by image")) return p;
-  if (p.length < 10) return `${p}. ${add}`;
-  return p;
-}
-
-/**
  * Build a project-state patch from audio analysis for merge into Suno fields.
  * @param {object} audioAnalysis
  * @param {(seconds: number) => string} formatTime
@@ -374,26 +304,6 @@ export function buildAudioAnalyzerPatch(audioAnalysis, formatTime) {
   }
   if (audioAnalysis.moodSuggestion) {
     patch.mood = (prev) => applyMoodPatch(prev, audioAnalysis.moodSuggestion);
-  }
-
-  return patch;
-}
-
-/**
- * @param {object} imageAnalysis
- */
-export function buildImageAnalyzerPatch(imageAnalysis) {
-  /** @type {Record<string, unknown>} */
-  const patch = {
-    selectedGenres: (prev) => mergeGuidedGenres(prev, imageAnalysis.suggestedGenres),
-    selectedSounds: (prev) => mergeGuidedSounds(prev, imageAnalysis.suggestedSounds),
-    selectedRhythms: (prev) => mergeGuidedRhythms(prev, imageAnalysis.suggestedRhythms),
-    rules: (prev) => mergeAnalyzerRuleLine(prev, "image", compactImageStyleRule(imageAnalysis)),
-    idea: (prev) => mergeImageMoodIntoIdea(prev, imageAnalysis.visualMood),
-  };
-
-  if (imageAnalysis.moodSuggestion) {
-    patch.mood = (prev) => applyMoodPatch(prev, imageAnalysis.moodSuggestion);
   }
 
   return patch;

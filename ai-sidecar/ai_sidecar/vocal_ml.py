@@ -193,6 +193,9 @@ def synthesize_lyrics_vocal(
                 engine,
             )
         except Exception:
+            from .default_profiles import diffsinger_default_ready
+            if diffsinger_default_ready():
+                raise  # A selected default voice must not silently become DSP tones.
             pass
 
     from ai_sidecar.vocal_tts import try_transformers_tts  # noqa: PLC0415

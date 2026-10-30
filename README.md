@@ -1,10 +1,14 @@
 # AI Music Creator — Prompt Control Room
 
-**Version 0.50.76** — published installers are listed on the [release page](https://github.com/Druttzen/ai-music-tool/releases).
+**Version 0.50.78** — published installers are listed on the [release page](https://github.com/Druttzen/ai-music-tool/releases).
+
+- **Music and audio only:** image generation and Canvas integrations belong to ai-pic-studio. Audio Cover/Remix remains available.
+- **Ready voice defaults:** RVC and DiffSinger provide managed default voice profiles, with integrity checks and separate app-owned runtimes.
+- **Standalone installation on every supported platform:** Windows x64, macOS Apple Silicon/Intel and Linux x64 bundle a private Python 3.12.10. Setup no longer falls back to global Python installations. Native tests exercise two private runtimes and verify that updating and removing one preserves the other.
 
 A Next.js app for building dense, reproducible prompts for AI music workflows (especially **Suno-like** layouts): genres, grooves, sounds, lyric direction, presets, optional reference analyzers, and export blocks that respect **Style** / **Lyrics** field limits. Ships as a static web app and a **Tauri** desktop build with native DSP export and Python sidecar integration. Electron packaging is **retired** — see [docs/desktop.md](docs/desktop.md).
 
-The product boundary is audio and music. Canvas, MusicGen, ACE-Step and other optional plugins run inside Studio's managed sidecar environment. Canvas opens in a Studio panel; plugins do not install standalone applications. Other AI Creator projects collaborate through the portable [**Music Exchange**](docs/music-exchange.md) JSON plus an optional audio sidecar.
+The product boundary is audio and music. MusicGen, ACE-Step, RVC, DiffSinger and other audio plugins run inside Studio's managed environment. Image generation, image analysis and Canvas belong to [ai-pic-studio](https://github.com/Druttzen/ai-pic-studio). Other AI Creator projects collaborate through the portable [**Music Exchange**](docs/music-exchange.md) JSON plus an optional audio sidecar. See the [product separation and local migration](docs/product-separation-2026-10-30.md).
 
 ## Desktop app and updates
 
@@ -22,19 +26,15 @@ See [desktop builds and updating](docs/desktop.md) and [internal plugin installa
 
 ## Plugin setup and model access
 
-Use **Plugins → Install/Repair** to install optional engines and prepare their model files. **RVC voice conversion** and **DiffSinger / OpenVPI** need compatible voice checkpoints after engine installation. **Voice setup required** means the engine is installed and a voice still needs configuration; follow the [managed tools and voice setup guide](docs/managed-tools.md).
+Use **Plugins → Install/Repair** to install optional engines and prepare their model files. RVC includes a verified default voice by PhoenixStormJr. DiffSinger includes the Yohji default voice (English score input; personal, non-commercial use with attribution). Explicit custom voice selections take priority. **Voice setup required** means voice files are missing or a custom profile is incomplete; follow the [managed tools and voice setup guide](docs/managed-tools.md).
 
-**Album cover (FLUX text)** and **Album cover from image (FLUX img2img)** share the gated [official FLUX.1-schnell model](https://huggingface.co/black-forest-labs/FLUX.1-schnell). If setup reports **401 Unauthorized**, **GatedRepoError**, or **Model access required**:
+Install/Repair prepares audio model files before offline use; health checks never download them. Engine installation and offline model readiness are shown separately. For an audio model that requires Hugging Face access, **Plugins → Model download access** connects a permitted read token from the same account that accepted the model's conditions. Studio keeps those credentials in its own cache.
 
-1. Sign in to Hugging Face and accept the conditions on that model page.
-2. Open **Plugins → Model download access** and connect a read token from the same account with permission to download the model.
-3. Retry setup for the failed album-cover addon.
-
-Studio saves the token in its own sidecar cache; a token connected in Studio takes precedence over inherited Hugging Face credentials. Completed cached models are reused, including between the two FLUX addons. Install/Repair prepares model files before offline use; health checks never download them. Engine installation and offline model readiness are shown separately.
+FLUX text-to-image and image-reference generation have moved to ai-pic-studio. They are no longer Music Studio plugins or sidecar endpoints. Local **Cover / Remix** remains an audio feature for making music from a reference track.
 
 ## Historical release highlights
 
-The entries below describe their original versions; retired Electron and standalone Canvas installation paths are retained as history.
+The entries below describe their original versions. Their image-analysis, FLUX and Canvas references are historical; the current music-only product boundary is described above. Retired Electron installation paths are also retained as history.
 
 ## Highlights (v0.50.10)
 
@@ -666,7 +666,6 @@ npm run sidecar:generate    # MusicGen (CC-BY-NC)
 # ACE-Step full songs: set AIMC_ACESTEP_API_URL (see docs/acestep.md)
 # Vocal region transform: npm run sidecar:stems (+ sidecar:vocal-rvc for RVC mode) — docs/vocal-transform.md
 npm run sidecar:classify    # genre classifier
-npm run sidecar:vision      # BLIP / CLIP image analysis
 npm run sidecar:vocal       # lightweight vocal DSP (scipy)
 npm run sidecar:vocal-ml    # torch vocal stack
 npm run sidecar:vocal-rvc   # RVC (rvc-python)

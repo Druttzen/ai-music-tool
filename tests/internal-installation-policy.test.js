@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 const read = path => readFileSync(path, "utf8");
 describe("internal plugin and installation policy", () => {
@@ -13,15 +13,10 @@ describe("internal plugin and installation policy", () => {
     expect(source).toContain("StudioCheckRegistry HKLM 64");
     expect(source).toContain("StudioCheckRegistry HKCU 32");
   });
-  it("Canvas has no standalone installer or process launch", () => {
-    const source = read("src-tauri/src/canvas_handoff.rs");
-    expect(source).not.toContain("Command::new");
-    expect(source).not.toContain("Setup.exe");
-    expect(source).toContain("ai_sidecar.canvas_plugin");
-    expect(source).toContain("WebviewWindowBuilder");
-    expect(source).toContain('WebviewUrl::App("canvas/index.html"');
-    expect(source).toContain("pub async fn launch_canvas_addon");
-    expect(read("next.config.js")).toContain('assetPrefix: "/"');
+  it("does not ship a Canvas plugin or command registration", () => {
+    expect(existsSync("src-tauri/src/canvas_handoff.rs")).toBe(false);
+    expect(read("src-tauri/src/lib.rs")).not.toContain("launch_canvas_addon");
+    expect(existsSync("app/canvas/page.jsx")).toBe(false);
   });
   it("the updater verifies the download and protects the registered installation", () => {
     const source = read("src-tauri/src/studio_updater.rs");
@@ -41,7 +36,7 @@ describe("internal plugin and installation policy", () => {
   });
   it("checks for cancellable running-app exit before disabling plugins", () => {
     const source = read("src-tauri/installer/studio.nsi").split("Section Uninstall")[1];
-    expect(source.indexOf("!insertmacro CheckIfAppIsRunning")).toBeLessThan(source.indexOf('Delete "$INSTDIR\\data\\addons\\canvas\\plugin.json"'));
+    expect(source.indexOf("!insertmacro CheckIfAppIsRunning")).toBeLessThan(source.indexOf('Delete "$INSTDIR\\data\\addons\\acestep\\plugin.json"'));
   });
   it("arms workspace reset only on completed app exit", () => {
     const source = read("src-tauri/src/lib.rs");

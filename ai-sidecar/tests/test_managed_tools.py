@@ -10,6 +10,15 @@ import pytest
 from ai_sidecar import managed_tools as tools
 
 
+@pytest.mark.parametrize("manifest", [None, [], "invalid", 42])
+def test_damaged_tool_manifest_is_not_installed(tmp_path, monkeypatch, manifest):
+    monkeypatch.setenv("STUDIO_DATA_DIR", str(tmp_path))
+    root = tools.tool_root("java")
+    root.mkdir(parents=True)
+    (root / "tool.json").write_text(json.dumps(manifest), encoding="utf-8")
+    assert not tools.installed("java")
+
+
 @pytest.mark.parametrize("system,machine,expected", [
     ("Windows", "AMD64", "win-64"), ("Linux", "x86_64", "linux-64"),
     ("Darwin", "x86_64", "osx-64"), ("Darwin", "arm64", "osx-arm64"),

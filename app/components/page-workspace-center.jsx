@@ -126,13 +126,6 @@ const CenterAnalyzersPanel = lazyCenter(
     })),
   "Drag & Drop Analyzers",
 );
-const CenterCoverToolsPanel = lazyCenter(
-  () =>
-    import("./center-cover-tools-panel").then((mod) => ({
-      default: mod.CenterCoverToolsPanel,
-    })),
-  "Album Cover",
-);
 const CenterStyleDnaSearchPanel = lazyCenter(
   () =>
     import("./center-style-dna-search-panel").then((mod) => ({
@@ -241,7 +234,6 @@ export const PageWorkspaceCenter = memo(function PageWorkspaceCenter() {
       <GuidedFocusPanel panelId={GUIDED_PANEL_IDS.analyzers} column="center">
         <DeferredCenterPanel title="Drag & Drop Analyzers">
           <CenterAnalyzersPanel />
-          <CenterCoverToolsPanel />
         </DeferredCenterPanel>
       </GuidedFocusPanel>
       <GuidedFocusPanel panelId={GUIDED_PANEL_IDS.styleDna} column="center">

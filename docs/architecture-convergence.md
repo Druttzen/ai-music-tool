@@ -1,6 +1,6 @@
 # Architecture convergence
 
-AI Music Creator owns music prompting, analysis, generation, vocal workflows, mastering, and portable music exports. Canvas is the only direct visual-app integration.
+AI Music Creator owns music prompting, audio analysis and generation, vocal workflows, mastering, and portable music exports. Image generation, image analysis and Canvas belong to ai-pic-studio; see [product separation](product-separation-2026-10-30.md).
 
 Other AI Creator projects collaborate through the neutral [Music Exchange](music-exchange.md) bundle. They may import its project, prompt, analysis, artwork metadata, and optional audio sidecar, but Music Creator does not launch or configure those consumers.
 
@@ -8,14 +8,12 @@ Plan phases (status): Electron sunset truth → sidecar `device` / `registry` / 
 
 ## Desktop shell
 
-Canonical desktop is **Tauri Studio** (`src-tauri`). Shared Canvas discovery lives in [`lib/suite-handoff-paths.json`](../lib/suite-handoff-paths.json) + [`lib/suite-handoff-config.cjs`](../lib/suite-handoff-config.cjs). Do not add Electron IPC or packaging.
+Canonical desktop is **Tauri Studio** (`src-tauri`). Do not add Electron IPC, image-plugin installation or visual-application launch commands.
 
 | Surface | Path | Role |
 |---------|------|------|
 | Updates | [`app/lib/desktop-update-bridge.js`](../app/lib/desktop-update-bridge.js) | Signed Tauri updater |
 | Music Exchange | [`app/hooks/project-actions/use-export-actions.js`](../app/hooks/project-actions/use-export-actions.js) | Portable download |
-| Canvas handoff | [`app/lib/suite-canvas-client.js`](../app/lib/suite-canvas-client.js) | `exportCanvasHandoffNative` |
-| Addons (Canvas) | [`app/lib/canvas-addon-client.js`](../app/lib/canvas-addon-client.js) | `install_canvas_addon` / `launch_canvas_addon` |
 
 Do not add consumer-specific render settings, executable discovery, or launch IPC to Music Creator. Extend the portable exchange contract instead.
 
@@ -37,7 +35,7 @@ does not write or retain a partial audio artifact. ACE-Step runs on a separate A
 inference may still finish after a cancellation request and any completed artifact remains available.
 Studio keeps polling after a cancellation request so it can report whether the job stopped or completed.
 
-Packaged user-data `pkg/` is **overlaid** from bundle sources (never `remove_dir_all`). Sidecar CORS includes `Access-Control-Allow-Private-Network` for the Tauri webview. BLIP caption negotiates Transformers 5 `image-text-to-text`. Lyrics synthesis can use transformers TTS when RVC/DiffSinger are not ready.
+Packaged user-data `pkg/` is **overlaid** from bundle sources (never `remove_dir_all`). Sidecar CORS includes `Access-Control-Allow-Private-Network` for the Tauri webview. Lyrics synthesis can use transformers TTS when RVC/DiffSinger are not ready.
 
 Fable 5 was a soak-test studio for these packaging lessons. Useful runtime/packaging behavior now lives here; the Fable 5 test project is retired.
 
@@ -50,9 +48,6 @@ Install extras (Windows npm scripts; `.sh` counterparts under `scripts/`):
 | `npm run sidecar:cuda` | CUDA torch/torchaudio (NVIDIA; also auto after torch extras) |
 | `npm run sidecar:generate` | MusicGen |
 | `npm run sidecar:classify` | Genre classifier |
-| `npm run sidecar:vision` | BLIP / CLIP |
-| `npm run sidecar:cover` | Album cover (FLUX text) |
-| `npm run sidecar:cover-ref` | Album cover from image |
 | `npm run sidecar:vocal` | Vocal DSP (scipy) |
 | `npm run sidecar:vocal-ml` | Vocal torch stack |
 | `npm run sidecar:vocal-rvc` | RVC |

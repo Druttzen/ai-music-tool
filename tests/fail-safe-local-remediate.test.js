@@ -17,9 +17,9 @@ describe("fail-safe-local-remediate", () => {
     const repairExtra = vi.fn().mockResolvedValueOnce({ ok: true }).mockResolvedValueOnce({ ok: false, error: "Network unavailable" });
     const result = await remediateRuntimeIssues([
       { id: "sidecar_extra_install", extraId: "stems", error: "Download interrupted" },
-      { id: "sidecar_extra_install", extraId: "vision", error: "Download interrupted" },
+      { id: "sidecar_extra_install", extraId: "classify", error: "Download interrupted" },
     ], { repairExtra });
-    expect(repairExtra.mock.calls).toEqual([["stems"], ["vision"]]);
+    expect(repairExtra.mock.calls).toEqual([["stems"], ["classify"]]);
     expect(result.ok).toBe(false);
     expect(result.steps.map((step) => step.ok)).toEqual([true, false]);
     expect(result.steps[1].detail).toBe("Network unavailable");
@@ -38,10 +38,10 @@ describe("fail-safe-local-remediate", () => {
   it("explains gated-model access instead of retrying unauthorized downloads", async () => {
     const repairExtra = vi.fn();
     const result = await remediateRuntimeIssues([{ id: "sidecar_extra_install", extraId: "cover",
-      error: "GatedRepoError: 401 Unauthorized https://huggingface.co/black-forest-labs/FLUX.1-schnell/resolve/main/model_index.json" }], { repairExtra });
+      error: "GatedRepoError: 401 Unauthorized https://huggingface.co/owner/audio-model/resolve/main/model_index.json" }], { repairExtra });
     expect(repairExtra).not.toHaveBeenCalled();
     expect(result.ok).toBe(false);
-    expect(result.steps[0].actionUrl).toBe("https://huggingface.co/black-forest-labs/FLUX.1-schnell");
+    expect(result.steps[0].actionUrl).toBe("https://huggingface.co/owner/audio-model");
     expect(result.steps[0].detail).toContain("cannot grant account access");
   });
 

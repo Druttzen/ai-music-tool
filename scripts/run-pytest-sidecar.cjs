@@ -30,7 +30,10 @@ function run(cmd, args, opts = {}) {
 function pythonExe() {
   const venvPy = path.join(sidecar, ".venv", isWin ? "Scripts/python.exe" : "bin/python");
   if (require("fs").existsSync(venvPy)) return venvPy;
-  return isWin ? "python" : "python3";
+  // A build interpreter may create the checkout venv, but pip never targets it globally.
+  const bootstrap = process.env.AIMC_BUILD_PYTHON || (isWin ? "python" : "python3");
+  run(bootstrap, ["-m", "venv", path.join(sidecar, ".venv")], { cwd: sidecar });
+  return venvPy;
 }
 
 const py = pythonExe();

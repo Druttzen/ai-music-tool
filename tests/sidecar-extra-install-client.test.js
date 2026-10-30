@@ -68,7 +68,7 @@ describe("sidecar extra install client", () => {
     expect(sidecarExtraNpmHint("genre")).toBe("npm run sidecar:classify");
     expect(sidecarExtraNpmHint("vocal_ml")).toBe("npm run sidecar:vocal");
     expect(sidecarExtraNpmHint("vocal-ml")).toBe("npm run sidecar:vocal-ml");
-    expect(isSidecarExtraAllowlisted("cover")).toBe(true);
+    expect(isSidecarExtraAllowlisted("cover")).toBe(false);
     expect(isSidecarExtraAllowlisted("vocal_ml")).toBe(true);
     expect(isSidecarExtraAllowlisted("vocal-ml")).toBe(true);
     expect(isSidecarExtraAllowlisted("acestep")).toBe(true);
@@ -79,7 +79,7 @@ describe("sidecar extra install client", () => {
     expect(sidecarExtraHealthFlag("generate")).toBe("generate_available");
     expect(sidecarExtraHealthFlag("acestep")).toBe("acestep_available");
     expect(sidecarExtraHealthFlag("genre")).toBe("genre_available");
-    expect(sidecarExtraHealthFlag("cover-ref")).toBe("cover_ref_available");
+    expect(sidecarExtraHealthFlag("cover-ref")).toBe(null);
     expect(sidecarExtraHealthFlag("vocal_ml")).toBe("vocal_ml_available");
     expect(sidecarExtraHealthFlag("vocal-ml")).toBe(null);
   });

@@ -173,8 +173,8 @@ export function usePipelineInput(fields: PipelineInputFields) {
   // Style extraction needs the actual analyzer tags. The main prompt pipeline
   // keeps its summary-only refs so waveform edits do not rebuild every prompt.
   const sourcePrompt = useMemo(
-    () => buildUsableAnalyzerStylePrompt(audioAnalysis ?? null, imageAnalysis ?? null),
-    [audioAnalysis, imageAnalysis],
+    () => buildUsableAnalyzerStylePrompt(audioAnalysis ?? null),
+    [audioAnalysis],
   );
   return { ...pipeline, sourcePrompt };
 }

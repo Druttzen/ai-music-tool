@@ -1,8 +1,8 @@
 # AI Music Sidecar
 
-Local FastAPI service for track analysis (librosa) and optional ML capabilities (Demucs stem separation, vision analysis, MusicGen generation).
+Local FastAPI service for track analysis (librosa) and optional audio capabilities, including Demucs stem separation, MusicGen generation and vocal synthesis. Image generation, image analysis and Canvas belong to ai-pic-studio; see [product separation](../docs/product-separation-2026-10-30.md).
 
-## Architecture (video-studio patterns)
+## Architecture
 
 | Module | Role |
 |--------|------|
@@ -19,7 +19,6 @@ Local FastAPI service for track analysis (librosa) and optional ML capabilities 
 - Base install: librosa, FastAPI, soundfile (~100 MB)
 - Optional **`stems`** extra: torch + demucs (~2 GB download)
 - Optional **`classify`** extra: torch + transformers (genre classifier → `genre_available`)
-- Optional **`vision`** extra: torch + transformers + Pillow (BLIP caption + CLIP tags)
 - Optional **`generate`** extra: torch + audiocraft (MusicGen; CC-BY-NC weights)
   - Installer keeps shared `torch>=2.2` and installs `audiocraft` with `--no-deps` (upstream pins `torch==2.1.0`).
 - Optional **`vocal` / `vocal-ml` / `vocal-rvc`** extras: scipy → torch vocal stack → RVC
@@ -55,20 +54,6 @@ curl http://127.0.0.1:8723/health
 ```
 
 UI: load a track in **Drag & Drop Analyzers** → **Separate stems (Demucs)** → download individual WAVs.
-
-## Optional vision stack
-
-The browser image analyzer stays lightweight by default (pixel palette + mood mapping). The
-`vision` extra enables local BLIP captioning via `POST /analyze-image`:
-
-```bash
-npm run sidecar:vision   # or: bash scripts/install-sidecar-vision.sh
-curl http://127.0.0.1:8723/health
-# "vision_available": true
-```
-
-Drop an image in **Drag & Drop Analyzers** — when the sidecar vision stack is installed, palette
-metrics are merged with a BLIP scene caption, CLIP zero-shot visual tags, and mapped to Suno catalog tags.
 
 ## Optional genre classifier
 
@@ -230,7 +215,6 @@ npm run test:smoke:stems        # installs stems extra + Demucs UI e2e
 | `POST /vocal-embed/plan` | Validate Vocal Embed Studio JSON plan from the app |
 | `GET /vocal-embed/models` | RVC / DiffSinger configuration status |
 | `POST /vocal-embed/synthesize` | Placement-mix + optional RVC/DiffSinger engines → mixed WAV |
-| `POST /analyze-image` | Optional BLIP caption + CLIP zero-shot tags (requires `vision` extra) |
 | `POST /generate` | Optional MusicGen text-to-music WAV (requires `generate` extra) |
 | `POST /separate` | Demucs stem separation (requires `stems` extra) |
 | `GET /separate/download/{job_id}/{filename}` | Download one stem WAV |
@@ -258,7 +242,7 @@ Set `AIMC_SIDECAR_TOKEN` in the environment when the sidecar was started with a 
 Removing an addon in Studio deactivates it. Shared Python libraries and cached
 weights are retained so other addons and base audio analysis keep working.
 Activation is stored atomically in `disabled-extras.json`; reinstalling activates
-only the requested addon. Cover and cover-ref have independent activation.
+only the requested audio addon. Image addon IDs are not accepted by the installer.
 
 Health separates `dependenciesInstalled`, `modelCached`, `configured`,
 `runtimeReady` and `offlineReady`. The `models` map lists individual cached
@@ -269,9 +253,9 @@ quality guarantee. An external HTTP engine is not proof of offline readiness.
 
 Install/Repair and the checkout install scripts provision weights explicitly.
 Health probes never load model weights or download files. Runtime Hugging Face
-requests default to offline operation. Completed cached models are reused, including
-the shared FLUX model used by `cover` and `cover-ref`. Custom RVC/DiffSinger voice
-models still require user configuration; an installed engine alone does not mean
+requests default to offline operation. Completed cached audio models are reused.
+RVC and DiffSinger include verified default voices. Custom RVC/DiffSinger voice
+models require user configuration; an installed engine alone does not mean
 the voice is ready or available offline. For a manual repair from the sidecar's
 Python environment:
 
@@ -279,20 +263,15 @@ Python environment:
 python -m ai_sidecar.model_readiness --provision generate
 ```
 
-### FLUX setup: 401 Unauthorized or GatedRepoError
+### Audio model download access
 
-Both album-cover addons use the gated [official FLUX.1-schnell model](https://huggingface.co/black-forest-labs/FLUX.1-schnell). Sign in to Hugging Face and accept its access conditions, then open **Plugins → Model download access** in Studio and connect a read token from the same account with permission to download the model. Retry setup for the failed addon.
+If an audio model requires Hugging Face account access, accept the model's conditions and open **Plugins → Model download access** in Studio to connect a permitted read token from the same account. Retry setup for the affected audio addon.
 
 Studio stores the token in its app-owned `sidecar/cache/huggingface/token` file. A connected Studio token takes precedence over inherited `HF_TOKEN` or `HUGGING_FACE_HUB_TOKEN` credentials for managed sidecar operations. Completed cached model files do not need another download. See the [model access and voice setup guide](../docs/managed-tools.md).
 
-Preferred DiffSinger CLI configuration (in `.env.vocal`):
-
-```text
-AIMC_DIFFSINGER_ARGV=["C:\\Program Files\\Python\\python.exe", "F:\\Voice Models\\infer.py"]
-```
-
-Legacy command strings use Windows command-line parsing on Windows and POSIX
-shell quoting on other platforms. The process always runs without a shell.
+Studio uses its managed DiffSinger runtime and configured voice profile. Arbitrary
+external DiffSinger command launchers are disabled in the Studio host; use the
+[managed voice configuration](../docs/managed-tools.md#diffsinger-voice-configuration).
 All local model operations share a resource lock; completed operations release
-loaded models from memory. Small genre/image analyses use CPU. GPU admission checks available
+loaded models from memory. Small genre analyses use CPU. GPU admission checks available
 VRAM and leaves external ACE-Step processes under their original ownership.

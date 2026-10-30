@@ -20,7 +20,7 @@ export const GUIDED_PANEL_IDS = {
   proMode: "proMode",
   stylePresets: "stylePresets",
   saveLoad: "saveLoad",
-  canvasIntegration: "canvasIntegration",
+  plugins: "plugins",
   mode: "mode",
   proModeLeft: "proModeLeft",
   promptPreview: "promptPreview",
@@ -35,7 +35,7 @@ const ALWAYS_VISIBLE = new Set([
   GUIDED_PANEL_IDS.guidedPath,
   GUIDED_PANEL_IDS.maestro,
   GUIDED_PANEL_IDS.saveLoad,
-  GUIDED_PANEL_IDS.canvasIntegration,
+  GUIDED_PANEL_IDS.plugins,
   GUIDED_PANEL_IDS.failSafeBot,
 ]);
 

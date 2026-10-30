@@ -1,14 +1,13 @@
 """Optional guide-vocal alignment for DiffSinger DS timing.
 
-Uses Montreal Forced Aligner when AIMC_MFA_MODEL + AIMC_MFA_DICT are set and the
-`mfa` binary is on PATH; otherwise falls back to librosa onset/energy heuristics.
+Uses Studio-owned Montreal Forced Aligner when configured; otherwise falls back
+to librosa onset/energy heuristics.
 """
 
 from __future__ import annotations
 
 import os
 import re
-import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -31,13 +30,13 @@ def mfa_bin_name() -> str:
 
 
 def mfa_ready() -> bool:
-    """Env configured and MFA executable discoverable on PATH."""
-    from .managed_tools import installed
+    """Use only a managed or explicitly configured Studio-owned executable."""
+    from .managed_tools import installed, is_owned_executable
     if installed("mfa"):
         return True
     if not mfa_configured():
         return False
-    return bool(shutil.which(mfa_bin_name()))
+    return is_owned_executable(mfa_bin_name())
 
 
 def _clean_word(token: str) -> str:
@@ -163,7 +162,7 @@ def _align_with_mfa(
         ]
         try:
             subprocess.run(cmd, check=True, capture_output=True, timeout=300,
-                           env=tool_env("mfa") if managed else None,
+                           env=tool_env("mfa"),
                            creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
         except Exception:
             return None

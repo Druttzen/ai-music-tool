@@ -19,7 +19,6 @@ export function useCoProducerActions(deps) {
     currentState,
     idea,
     intensityText,
-    imageAnalysis,
     lyricPrompt,
     mode,
     mood,
@@ -181,8 +180,7 @@ ${vocal !== "Instrumental" ? lyricPrompt : "Lyrics: instrumental only."}
 ${audioAnalysis ? `Audio Source Analysis:
 ${audioAnalysis.summary}` : ""}
 
-${imageAnalysis ? `Image Source Analysis:
-${imageAnalysis.summary}` : ""}
+
 
 Generation Mode:
 ${modePick} mode.
@@ -202,7 +200,6 @@ ${scoreBlock}`;
     captureSnapshot,
     currentState,
     idea,
-    imageAnalysis,
     intensityText,
     lyricPrompt,
     mode,

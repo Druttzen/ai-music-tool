@@ -21,13 +21,12 @@ import { SUNO_STYLE_CHAR_CAP } from "./suno-limits";
 
 /**
  * Workspace commands Maestro can request; the chat panel maps them to actions:
- * - "mergeAudio" / "mergeImage": run the analyzer → Suno merge (same as the panel buttons)
+ * - "mergeAudio": run the analyzer → Suno merge (same as the panel buttons)
  * - "gotoPolish" / "gotoFinal": jump the guided path to Polish or the final copy step
  * - "generateMusicGen": run MusicGen preview from the current project style (needs musicGenAvailable)
  */
 export const MAESTRO_COMMANDS = [
   "mergeAudio",
-  "mergeImage",
   "gotoPolish",
   "gotoFinal",
   "generateMusicGen",
@@ -322,7 +321,7 @@ const HELP_TEXT = `I'm Maestro — your chat co-producer. Talk to me like a band
 • "give me hooks" / "show the style prompt"
 • "show openvpi ds" / "vocal embed plan" for local DiffSinger handoff status
 • "surprise me" for a fresh direction, "remix it" to reroll the groove, "extend the track" for a longer form
-• "use the track analysis" / "use the image analysis" to merge analyzer DNA
+• "use the track analysis" to merge analyzer DNA
 • "take me to polish" / "final step" to jump the guided path
 • "generate a musicgen preview" / "quick demo" for a short local WAV sketch (needs MusicGen sidecar extra)
 Everything I set lands in your project instantly — then copy the Style & Lyrics fields straight into Suno.`;
@@ -408,7 +407,7 @@ export function buildMaestroVocalEmbedTurn(snapshot, userMessage = "") {
  * Heuristic chat turn: message + project snapshot → reply, patch, artifacts.
  * @param {string} message
  * @param {object} snapshot - current project fields (idea, tempo, mood, selections, lyric fields)
- *   plus optional analyzer flags: hasAudioAnalysis, hasImageAnalysis
+ *   plus optional analyzer flags: hasAudioAnalysis
  * @param {{ rng?: () => number }} [options]
  * @returns {{ reply: string, patch: Record<string, unknown>|null, artifacts: { stylePrompt?: string, lyrics?: string, hooks?: string }, suggestions: string[], commands: string[] }}
  */
@@ -484,12 +483,7 @@ export function buildMaestroReply(message, snapshot, options = {}) {
       }
     }
     if (asksImageMerge) {
-      if (snapshot.hasImageAnalysis) {
-        commands.push("mergeImage");
-        parts.push("merging the image analysis (palette mood, genres, sounds + an IMAGE: rule line)");
-      } else {
-        parts.push("no image analysis yet — drop a JPG/PNG on the Image Analyzer first");
-      }
+      parts.push("Image tools are available in ai-pic-studio");
     }
     return {
       reply: `${parts.join("; ")}.${commands.length ? " Say \"show the style prompt\" to see the merged result." : ""}`,
@@ -729,7 +723,6 @@ export function buildMaestroReply(message, snapshot, options = {}) {
   } else if (!suggestions.length) {
     suggestions = ["Make it darker", "Write lyrics", "Show the style prompt", "Surprise me"];
     if (snapshot.hasAudioAnalysis) suggestions.unshift("Use the track analysis");
-    else if (snapshot.hasImageAnalysis) suggestions.unshift("Use the image analysis");
   }
 
   return {
@@ -790,8 +783,7 @@ export function defaultMaestroSuggestions(snapshot = {}) {
     }
   } else if (snapshot.hasAudioAnalysis) {
     suggestions.push("Use the track analysis");
-  } else if (snapshot.hasImageAnalysis) {
-    suggestions.push("Use the image analysis");
+
   }
   if (!snapshot.hasMusicGenSketch && snapshot.musicGenAvailable) {
     suggestions.push("Generate a MusicGen preview");

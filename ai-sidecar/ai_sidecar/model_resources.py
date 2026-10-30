@@ -15,8 +15,6 @@ _LOCK = threading.RLock()
 _LOCAL = threading.local()
 _CACHES = {
     "musicgen": ("_MODEL",), "genre_classifier": ("_PIPE",),
-    "vision_analyzer": ("_PIPE", "_CLIP_PIPE"),
-    "cover_generator": ("_PIPE",), "cover_ref_generator": ("_PIPE",),
     "vocal_ml_models": ("_RVC_ENGINE",),
     "stems_separate": ("_MODEL_CACHE",), "stems_melband": ("_MODEL_CACHE",),
 }

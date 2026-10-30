@@ -15,4 +15,4 @@ Stem zips stay a separate Analyzers download (not auto-bundled into Exchange).
 
 Music Creator does not discover, configure, or launch consuming applications. This keeps it focused on audio and music while allowing another project to import the portable files through its normal JSON workflow.
 
-Canvas is separate: it remains the only direct application integration and uses [`handoff.json`](canvas-handoff.md) for synchronized audio and artwork.
+Image generation and Canvas belong to ai-pic-studio. Visual applications can consume the portable exchange; Music Studio does not install or launch their plugins.

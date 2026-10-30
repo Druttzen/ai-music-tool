@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 import re
 
 
@@ -18,20 +18,35 @@ def addon_enabled(capability: str) -> bool:
         return True
     except (OSError, ValueError):
         return False  # damaged activation state needs repair
+    if not isinstance(disabled, list) or not all(isinstance(name, str) for name in disabled):
+        return False
     return aliases.get(capability, capability) not in disabled
 
 
 def _weights_ready(folder: Path) -> bool:
-    indexes = list(folder.glob("*.index.json"))
-    if indexes:
-        try:
-            return all(all((folder / shard).is_file() and (folder / shard).stat().st_size > 0
-                           for shard in set(json.loads(index.read_text())["weight_map"].values()))
-                       for index in indexes)
-        except (OSError, ValueError, KeyError):
-            return False
-    return any(path.is_file() and path.stat().st_size > 0
-               for pattern in ("*.safetensors", "*.bin") for path in folder.glob(pattern))
+    try:
+        indexes = list(folder.glob("*.index.json"))
+        if indexes:
+            for index in indexes:
+                data = json.loads(index.read_text(encoding="utf-8"))
+                weights = data.get("weight_map") if isinstance(data, dict) else None
+                if not isinstance(weights, dict) or not weights:
+                    return False
+                for shard in weights.values():
+                    # HF snapshots may legitimately symlink into the blob cache;
+                    # validate the relative filename without rejecting those links.
+                    if (not isinstance(shard, str) or not shard
+                            or PureWindowsPath(shard).drive or PureWindowsPath(shard).root
+                            or ".." in PurePosixPath(shard.replace("\\", "/")).parts):
+                        return False
+                    path = folder / shard
+                    if not path.is_file() or path.stat().st_size == 0:
+                        return False
+            return True
+        return any(path.is_file() and path.stat().st_size > 0
+                   for pattern in ("*.safetensors", "*.bin") for path in folder.glob(pattern))
+    except (OSError, ValueError):
+        return False
 
 
 def hf_model_cached(model_id: str, *, musicgen: bool = False) -> bool:
@@ -58,11 +73,14 @@ def hf_model_cached(model_id: str, *, musicgen: bool = False) -> bool:
         index = folder / "model_index.json"
         if index.is_file():
             try:
-                components = json.loads(index.read_text())
+                components = json.loads(index.read_text(encoding="utf-8"))
+                if not isinstance(components, dict):
+                    continue
                 required = [name for name, value in components.items()
                             if not name.startswith("_") and isinstance(value, list) and value[0] is not None]
-                if required and all((folder / name).is_dir() for name in required) and all(
-                    _weights_ready(folder / name) for name in required if name in {"transformer", "unet", "vae", "text_encoder", "text_encoder_2"}
+                weighted = set(required) & {"transformer", "unet", "vae", "text_encoder", "text_encoder_2"}
+                if weighted and all((folder / name).is_dir() for name in required) and all(
+                    _weights_ready(folder / name) for name in weighted
                 ):
                     return True
             except (OSError, ValueError, IndexError):
@@ -162,17 +180,9 @@ def readiness(capability: str) -> dict:
     elif capability == "vocal-transform":
         cached = ((addon_enabled("stems") and demucs_cached()) or
                   (addon_enabled("stems-melband") and any(melband_models_cached().values())))
-    elif capability in {"cover", "cover-ref", "genre", "vision"}:
-        if capability == "genre":
-            from .genre_classifier import active_genre_model_id
-            names = [active_genre_model_id()]
-        elif capability == "vision":
-            from .vision_analyzer import MODEL_ID, CLIP_MODEL_ID
-            names = [MODEL_ID, CLIP_MODEL_ID]
-        else:
-            from .cover_generator import active_cover_model_id
-            from .cover_ref_generator import active_cover_ref_model_id
-            names = [active_cover_ref_model_id() if capability == "cover-ref" else active_cover_model_id()]
+    elif capability == "genre":
+        from .genre_classifier import active_genre_model_id
+        names = [active_genre_model_id()]
         models = {name: hf_model_cached(name) for name in names}
         cached = all(models.values())
     elif capability == "rvc":
@@ -231,6 +241,8 @@ def _download_hf_snapshot(model_id: str, **kwargs) -> None:
 
 def provision(extra: str, *, musicgen_model: str | None = None) -> None:
     """Explicit install phase; downloads are permitted only in this process."""
+    if extra in {"cover", "cover-ref", "vision"}:
+        raise ValueError("Image tools belong to ai-pic-studio")
     os.environ["HF_HUB_OFFLINE"] = "0"
     os.environ["TRANSFORMERS_OFFLINE"] = "0"
     if extra == "generate":
@@ -249,19 +261,9 @@ def provision(extra: str, *, musicgen_model: str | None = None) -> None:
     elif extra == "stems":
         from demucs.pretrained import get_model
         get_model("htdemucs")
-    elif extra in {"classify", "vision", "cover", "cover-ref"}:
-        cap = "genre" if extra == "classify" else extra
-        for name, cached in readiness(cap)["models"].items():
-            if cached:
-                print(f"Offline model already cached: {name}", flush=True)
-                continue
-            print(f"Preparing offline model: {name}", flush=True)
-            if cap in {"cover", "cover-ref"}:
-                # Diffusers uses component folders; original single-file Flux
-                # checkpoints in the same repo would download duplicate weights.
-                _download_hf_snapshot(name, allow_patterns=["model_index.json", "scheduler/*", "tokenizer/*", "tokenizer_2/*",
-                                                          "text_encoder/*", "text_encoder_2/*", "transformer/*", "vae/*"])
-            else:
+    elif extra == "classify":
+        for name, cached in readiness("genre")["models"].items():
+            if not cached:
                 _download_hf_snapshot(name)
     else:
         return

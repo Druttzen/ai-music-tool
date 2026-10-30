@@ -46,7 +46,7 @@ describe("startup addon install planner", () => {
     expect(missing.map((row) => row.extraId).sort()).toEqual(["generate", "vocal"]);
   });
 
-  it("orders jobs smallest-first and optional Canvas", () => {
+  it("orders audio jobs and ignores image plugins from an older sidecar", () => {
     const jobs = buildStartupInstallJobs(
       [
         { extraId: "cover", title: "Album cover (FLUX text)" },
@@ -54,11 +54,11 @@ describe("startup addon install planner", () => {
       ],
       { includeCanvas: true, canvasInstalled: false },
     );
-    expect(jobs.map((job) => job.id)).toEqual(["vocal", "cover", "canvas"]);
+    expect(jobs.map((job) => job.id)).toEqual(["vocal"]);
     expect(jobs.every((job) => job.estimatedBytes > 0 && job.typicalMs > 0)).toBe(true);
   });
 
-  it("omits Canvas unless it is known missing", () => {
+  it("plans only audio extras", () => {
     const jobs = buildStartupInstallJobs([{ extraId: "classify", title: "Genre" }], {
       includeCanvas: true,
       canvasInstalled: true,
@@ -134,7 +134,7 @@ describe("startup addon install runner", () => {
   });
 
   it("keeps missing extras optional even when /health is unowned", async () => {
-    const installExtra = vi.fn().mockResolvedValue({ ok: true, mode: "installed", extraId: "vision" });
+    const installExtra = vi.fn().mockResolvedValue({ ok: true, mode: "installed", extraId: "classify" });
     const result = await runStartupAddonInstall(
       {
         e2eFlag: "",
@@ -144,9 +144,9 @@ describe("startup addon install runner", () => {
           owned: false,
           capabilities: [
             {
-              id: "vision",
-              title: "Image caption / CLIP",
-              install_hint: "npm run sidecar:vision",
+              id: "genre",
+              title: "Genre classifier",
+              install_hint: "npm run sidecar:classify",
               available: false,
             },
           ],

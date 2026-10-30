@@ -15,7 +15,7 @@ ACE_COMMIT = "ca1e85fe9430179831e6bc6be790c332190a3866"
 ACE_SHA256 = "108e45dffc7eb62af98d781c4159aa63a2b7a241186734e3e065279da7fc198d"
 
 def plugin_root(plugin: str) -> Path:
-    if plugin not in {"acestep", "canvas"}:
+    if plugin not in {"acestep"}:
         raise ValueError("Unknown internal plugin")
     data = os.environ.get("STUDIO_DATA_DIR", "").strip()
     if not data:
@@ -43,7 +43,7 @@ def active_plugin(plugin: str) -> Path | None:
     try:
         root = plugin_root(plugin)
         manifest = json.loads((root / "plugin.json").read_text(encoding="utf-8"))
-        if manifest.get("owner") == "com.djmad.aimusiccreator.studio" and manifest.get("kind") == "sidecar" and manifest.get("id") == plugin:
+        if isinstance(manifest, dict) and manifest.get("owner") == "com.djmad.aimusiccreator.studio" and manifest.get("kind") == "sidecar" and manifest.get("id") == plugin:
             return root
     except (OSError, ValueError, RuntimeError):
         pass
@@ -82,6 +82,9 @@ def run(args: list[str], root: Path, env: dict[str, str]) -> None:
 def install_acestep() -> None:
     root = plugin_root("acestep")
     root.mkdir(parents=True, exist_ok=True)
+    # A failed refresh must not leave an old successful activation behind.
+    # Keep the runtime and downloaded checkpoints available for a later repair.
+    (root / "plugin.json").unlink(missing_ok=True)
     source = root / "source"
     archive = root / "source.zip"
     if not archive.is_file():

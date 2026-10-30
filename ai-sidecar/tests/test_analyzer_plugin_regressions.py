@@ -78,6 +78,50 @@ def test_missing_hf_shard_is_not_offline_ready(tmp_path):
     assert hf_model_cached(str(tmp_path))
 
 
+@pytest.mark.parametrize("disabled", [None, {}, "cover", 42, [42]])
+def test_invalid_activation_data_never_enables_addons(tmp_path, monkeypatch, disabled):
+    path = tmp_path / "disabled.json"
+    path.write_text(json.dumps(disabled))
+    monkeypatch.setenv("AIMC_DISABLED_EXTRAS_FILE", str(path))
+    assert not addon_enabled("generate")
+
+
+@pytest.mark.parametrize("index", [None, [], {"weight_map": {}}, {"weight_map": []},
+                                  {"weight_map": {"a": None}}, {"weight_map": {"a": "../outside.bin"}},
+                                  {"weight_map": {"a": "..\\outside.bin"}},
+                                  {"weight_map": {"a": "/outside.bin"}},
+                                  {"weight_map": {"a": "C:\\outside.bin"}}])
+def test_invalid_model_index_is_not_ready(tmp_path, index):
+    folder = tmp_path / "model"
+    folder.mkdir()
+    (tmp_path / "outside.bin").write_bytes(b"unrelated weights")
+    (folder / "config.json").write_text("{}")
+    (folder / "model.safetensors.index.json").write_text(json.dumps(index))
+    assert not hf_model_cached(str(folder))
+
+
+@pytest.mark.parametrize("index", [None, [], {"transformer": []}, {"tokenizer": ["transformers", "AutoTokenizer"]}])
+def test_invalid_or_weightless_pipeline_is_not_ready(tmp_path, index):
+    (tmp_path / "model_index.json").write_text(json.dumps(index))
+    (tmp_path / "tokenizer").mkdir()
+    assert not hf_model_cached(str(tmp_path))
+
+
+def test_complete_pipeline_is_ready_and_empty_weights_require_repair(tmp_path):
+    (tmp_path / "model_index.json").write_text(json.dumps({
+        "transformer": ["diffusers", "FluxTransformer2DModel"],
+        "tokenizer": ["transformers", "AutoTokenizer"],
+    }))
+    (tmp_path / "tokenizer").mkdir()
+    transformer = tmp_path / "transformer"
+    transformer.mkdir()
+    weights = transformer / "model.safetensors"
+    weights.write_bytes(b"cached weights")
+    assert hf_model_cached(str(tmp_path))
+    weights.write_bytes(b"")
+    assert not hf_model_cached(str(tmp_path))
+
+
 def test_clean_only_melband_cache_does_not_offer_standard_model(tmp_path, monkeypatch):
     import importlib.machinery
     import os
@@ -169,20 +213,6 @@ def test_gpu_admission_rejects_external_memory_without_killing_process(monkeypat
         require_free_vram("cuda", 2)
 
 
-def test_cover_inference_does_not_block_event_loop(monkeypatch):
-    from ai_sidecar import main
-    def cover(*args, **kwargs):
-        time.sleep(.12)
-        return b"png", {}
-    monkeypatch.setattr(main, "cover_available", lambda: True)
-    monkeypatch.setattr(main, "generate_cover_png", cover)
-    monkeypatch.setattr(main, "select_device", lambda: "cpu")
-    async def run():
-        task = asyncio.create_task(main.generate_cover(main.CoverRequest(prompt="test")))
-        await asyncio.sleep(.03)
-        assert not task.done(), "inference blocked the event loop"
-        assert (await task).body == b"png"
-    asyncio.run(run())
 
 
 def test_cors_exposes_vocal_urls_and_generation_metadata():

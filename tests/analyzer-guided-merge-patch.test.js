@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
   buildAudioAnalyzerPatch,
-  buildImageAnalyzerPatch,
   mergeAudioHighlightIntoIdea,
 } from "../app/lib/analyzer-guided-merge.js";
 
@@ -40,14 +39,5 @@ describe("analyzer merge patches", () => {
     expect(idea.match(/Reference track/g)?.length).toBe(1);
   });
 
-  it("buildImageAnalyzerPatch merges image genres and idea", () => {
-    const patch = buildImageAnalyzerPatch({
-      suggestedGenres: ["Ambient"],
-      suggestedSounds: ["Pads"],
-      suggestedRhythms: ["Slow pulse"],
-      visualMood: "misty cyan horizon",
-    });
-    expect(patch.selectedGenres([])).toEqual(["Ambient"]);
-    expect(patch.idea("")).toBe("Inspired by image: misty cyan horizon");
-  });
+
 });

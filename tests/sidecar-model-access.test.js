@@ -14,7 +14,8 @@ it("opens the account setup when an installation needs model access", () => {
   expect(details.open).toBe(false);
   rerender(createElement(SidecarModelAccess, { required: true }));
   expect(details.open).toBe(true);
-  expect(screen.getByRole("link", { name: "Accept model access" }).href).toBe("https://huggingface.co/black-forest-labs/FLUX.1-schnell");
+  expect(screen.getByRole("link", { name: "Create read token" }).href).toBe("https://huggingface.co/settings/tokens");
+  expect(screen.queryByText(/FLUX/)).toBeNull();
 });
 
 it("connects through the native bridge and clears the password field without displaying the token", async () => {

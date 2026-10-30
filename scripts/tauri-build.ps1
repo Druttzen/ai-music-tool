@@ -16,7 +16,7 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Set-Location (Join-Path $root "src-tauri")
 if ([string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY)) {
   Write-Host "TAURI_SIGNING_PRIVATE_KEY is not set; building unsigned local installers."
-  $localConfig = Join-Path $env:TEMP "ai-music-tool-tauri-local-$PID.json"
+  $localConfig = Join-Path $root "build/tauri-local-$PID.json"
   try {
     '{"bundle":{"createUpdaterArtifacts":false}}' | Set-Content -Path $localConfig -Encoding utf8
     cargo tauri build --config $localConfig

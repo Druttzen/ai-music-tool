@@ -83,7 +83,7 @@ describe("sidecar-capabilities", () => {
         stems_available: false,
         vision_available: true,
       }),
-    ).toEqual({ available: 2, total: 3 });
+    ).toEqual({ available: 1, total: 2 });
   });
 
   it("lists all installable capability rows with status", () => {

@@ -19,7 +19,7 @@ vi.mock("../app/context/project-workspace-context", () => ({
 }));
 vi.mock("../app/components/ui-blocks", () => ({ Panel: ({ children }) => children }));
 vi.mock("../app/components/guided-focus-panel", () => ({ GuidedFocusPanel: ({ children }) => children }));
-vi.mock("../app/lib/canvas-addon-client", () => ({
+vi.mock("../app/lib/desktop-addon-host", () => ({
   CANVAS_ADDON: { title: "Canvas" }, CANVAS_DESKTOP_REQUIRED: "Desktop required",
   getCanvasAddonStatus: async () => ({ installed: false }),
   formatCanvasInstallStatus: vi.fn(), installCanvasAddon: vi.fn(),
@@ -80,12 +80,12 @@ describe("Sidecar Download all", () => {
     expect(screen.getByTestId("addons-refresh-status").disabled).toBe(true);
     expect(screen.getByTestId("addons-install-ffmpeg").disabled).toBe(true);
     await act(async () => finishFirst());
-    await waitFor(() => expect(screen.getByTestId("addons-download-all-status").textContent).toBe("15 installed · 0 failed"));
+    await waitFor(() => expect(screen.getByTestId("addons-download-all-status").textContent).toBe("12 installed · 0 failed"));
     const ids = mocks.install.mock.calls.map(([id]) => id);
     expect(new Set(ids)).toEqual(new Set(Object.keys(SIDECAR_EXTRA_NPM)));
-    expect(ids).toHaveLength(15);
+    expect(ids).toHaveLength(12);
     expect(button.disabled).toBe(true);
-    expect(screen.getByRole("progressbar").value).toBe(15);
+    expect(screen.getByRole("progressbar").value).toBe(12);
   });
 
   it("skips installed engines even when their voice setup is incomplete", async () => {
@@ -132,8 +132,8 @@ describe("Sidecar Download all", () => {
     ];
     mocks.health = { capabilities };
     fireEvent.click(await ready());
-    await waitFor(() => expect(screen.getByTestId("addons-download-all-status").textContent).toBe("4 installed · 0 failed"));
-    expect(mocks.install.mock.calls).toEqual([["stems"], ["vision"], ["cover"], ["cover-ref"]]);
+    await waitFor(() => expect(screen.getByTestId("addons-download-all-status").textContent).toBe("1 installed · 0 failed"));
+    expect(mocks.install.mock.calls).toEqual([["stems"]]);
   });
 
   it("continues after returned errors and thrown errors, preserves details, and retries only missing plugins", async () => {
@@ -155,8 +155,8 @@ describe("Sidecar Download all", () => {
   });
 
   it.each(["returned", "rejected"])("opens model access after a gated %s install failure", async (mode) => {
-    mocks.installed = new Set(Object.keys(SIDECAR_EXTRA_NPM).filter((id) => id !== "cover-ref"));
-    const error = "GatedRepoError: 401 Unauthorized https://huggingface.co/black-forest-labs/FLUX.1-schnell/resolve/main/model_index.json";
+    mocks.installed = new Set(Object.keys(SIDECAR_EXTRA_NPM).filter((id) => id !== "classify"));
+    const error = "GatedRepoError: 401 Unauthorized https://huggingface.co/owner/genre-model/resolve/main/model_index.json";
     mocks.install.mockImplementationOnce(async () => {
       if (mode === "rejected") throw error;
       return { ok: false, error };
@@ -164,9 +164,9 @@ describe("Sidecar Download all", () => {
     await ready();
     const details = screen.getByText("Model download access").closest("details");
     expect(details.open).toBe(false);
-    fireEvent.click(screen.getByTestId("addons-install-cover-ref"));
+    fireEvent.click(screen.getByTestId("addons-install-classify"));
     await waitFor(() => expect(details.open).toBe(true));
-    expect(screen.getByTestId("addons-cap-cover-ref").textContent).toContain("connect a read token from that account");
+    expect(screen.getByTestId("addons-cap-classify").textContent).toContain("connect a read token from that account");
     expect(screen.queryByText(error)).toBeNull();
   });
 

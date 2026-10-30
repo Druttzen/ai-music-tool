@@ -1,6 +1,6 @@
 [project]
 name = "ai-music-sidecar"
-version = "0.50.76"
+version = "0.50.78"
 description = "Local AI inference sidecar for AI Music Creator (analysis, stem separation, generation)."
 requires-python = ">=3.10,<3.13"  # PyTorch / audiocraft / demucs have no 3.13+ wheels yet
 
@@ -11,7 +11,6 @@ dependencies = [
     "numpy>=1.26",
     "soundfile>=0.12",
     "av>=10.0",  # Bundled AAC/ALAC decoder; works offline without system FFmpeg
-    "pillow>=10.0",  # Internal offline Canvas rendering
     "pyyaml>=6",  # Inspect managed DiffSinger voice configuration without loading weights
     "librosa>=0.10",
     # Numba 0.63+ / llvmlite 0.46+ publish macOS wheels only for ARM.
@@ -27,10 +26,6 @@ stems = ["torch>=2.2", "torchaudio>=2.2", "demucs>=4.0"]
 # Higher-quality vocals/instrumental (Kim Mel-Band RoFormer). Requires torch (from stems or elsewhere).
 stems-melband = ["melband-roformer-infer>=0.1.5"]
 classify = ["torch>=2.2", "transformers>=4.40"]
-vision = ["torch>=2.2", "transformers>=4.40", "pillow>=10.0"]
-cover = ["torch>=2.2", "diffusers>=0.30", "transformers>=4.40", "accelerate", "safetensors", "pillow>=10.0", "sentencepiece", "protobuf"]
-# Independent of `cover` so text-only installs stay lighter if img2img APIs differ; deps overlap intentionally.
-cover-ref = ["torch>=2.2", "diffusers>=0.30", "transformers>=4.40", "accelerate", "safetensors", "pillow>=10.0", "sentencepiece", "protobuf"]
 vocal = ["scipy>=1.11"]
 vocal-ml = ["torch>=2.2", "torchaudio>=2.2", "scipy>=1.11", "requests>=2.31"]
 vocal-rvc = ["rvc-python>=0.1.5"]
@@ -61,8 +56,6 @@ all = [
     "demucs>=4.0",
     "melband-roformer-infer>=0.1.5",
     "transformers>=4.40",
-    "pillow>=10.0",
-    "diffusers>=0.30",
     "accelerate",
     "safetensors",
     "sentencepiece",

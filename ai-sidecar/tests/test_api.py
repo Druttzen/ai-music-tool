@@ -21,7 +21,6 @@ from ai_sidecar.registry import (
     missing_install_hints,
 )
 from ai_sidecar.jobs import JOBS, register, JobContext
-from ai_sidecar.vision_analyzer import vision_analysis_available
 
 client = TestClient(app)
 
@@ -84,7 +83,7 @@ def test_health_ok():
     assert "device" in body
     assert isinstance(body["stems_available"], bool)
     assert isinstance(body["genre_available"], bool)
-    assert isinstance(body["vision_available"], bool)
+    assert "vision_available" not in body
     assert body["vocal_embed_plan_available"] is True
     assert isinstance(body["vocal_synthesis_available"], bool)
     assert isinstance(body["vocal_ml_available"], bool)
@@ -94,8 +93,8 @@ def test_health_ok():
     assert isinstance(body["generate_available"], bool)
     assert isinstance(body.get("acestep_available"), bool)
     assert isinstance(body.get("vocal_transform_available"), bool)
-    assert isinstance(body.get("cover_available"), bool)
-    assert isinstance(body.get("cover_ref_available"), bool)
+    assert "cover_available" not in body
+    assert "cover_ref_available" not in body
     assert isinstance(body.get("capabilities"), list)
     assert isinstance(body.get("device_info"), dict)
     assert body.get("owned") is False
@@ -242,16 +241,6 @@ def test_tauri_preflight_allows_private_network():
     assert res.headers.get("access-control-allow-private-network") == "true"
 
 
-def test_caption_pipeline_task_is_supported():
-    from ai_sidecar.vision_analyzer import caption_pipeline_task
-
-    task = caption_pipeline_task()
-    assert task in {"image-text-to-text", "image-to-text"}
-    try:
-        from transformers.pipelines import check_task
-    except Exception:
-        return
-    check_task(task)
 
 
 def test_dev_session_ping():
@@ -345,15 +334,6 @@ def test_analyze_cpu_work_does_not_block_health(monkeypatch):
         release_timer.cancel()
 
 
-def test_analyze_image_requires_vision_extra():
-    res = client.post(
-        "/analyze-image",
-        files={"file": ("dot.png", BytesIO(_MIN_PNG), "image/png")},
-        data={"caption": "true"},
-    )
-    if vision_analysis_available():
-        pytest.skip("vision extra installed in test env")
-    assert res.status_code == 503
 
 
 def test_generate_without_extra_returns_503():
@@ -387,48 +367,12 @@ def test_vocal_transform_without_stems_returns_503():
     assert res.status_code == 503
 
 
-def test_cover_without_extra_returns_503():
-    from ai_sidecar.cover_generator import cover_available
-
-    if cover_available():
-        pytest.skip("cover extra installed in this environment")
-    res = client.post("/cover", json={"prompt": "neon album cover, square"})
-    assert res.status_code == 503
-    assert "cover" in res.json()["detail"].lower()
 
 
-def test_cover_ref_without_extra_returns_503():
-    from ai_sidecar.cover_ref_generator import cover_ref_available
-
-    if cover_ref_available():
-        pytest.skip("cover-ref extra installed in this environment")
-    res = client.post(
-        "/cover-ref",
-        files={"image": ("dot.png", BytesIO(_MIN_PNG), "image/png")},
-        data={"prompt": "cinematic album cover", "strength": "0.55"},
-    )
-    assert res.status_code == 503
-    assert "cover-ref" in res.json()["detail"].lower()
 
 
-def test_cover_ref_invalid_image_returns_422(monkeypatch):
-    from ai_sidecar import main as main_module
 
-    monkeypatch.setattr(main_module, "cover_ref_available", lambda: True)
-    monkeypatch.setattr(
-        main_module,
-        "generate_cover_from_image_png",
-        lambda *_args, **_kwargs: (_ for _ in ()).throw(
-            ValueError("invalid or unsupported reference image")
-        ),
-    )
-    res = client.post(
-        "/cover-ref",
-        files={"image": ("broken.png", BytesIO(b"not an image"), "image/png")},
-        data={"prompt": "cinematic album cover"},
-    )
-    assert res.status_code == 422
-    assert "invalid" in res.json()["detail"].lower()
+
 
 
 def test_youtube_resolve_rejects_empty_url():
@@ -493,3 +437,13 @@ def test_health_owned_true_only_with_matching_token(monkeypatch):
     assert mismatch.json()["owned"] is False
     assert match.status_code == 200
     assert match.json()["owned"] is True
+
+@pytest.mark.parametrize("path", ["/cover", "/cover-ref", "/analyze-image"])
+def test_image_endpoints_are_not_part_of_music_studio(path):
+    assert client.post(path, json={"prompt": "image"}).status_code == 404
+    assert path not in app.openapi()["paths"]
+
+def test_image_plugins_are_not_advertised_or_installed():
+    ids = {cap["id"] for cap in client.get("/health").json()["capabilities"]}
+    assert not ids.intersection({"vision", "cover", "cover-ref", "canvas"})
+    assert {"generate", "rvc", "diffsinger"} <= ids

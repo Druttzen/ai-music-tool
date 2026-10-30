@@ -244,7 +244,7 @@ function Install-SidecarExtra {
       exit $code
     }
   }
-  # audiocraft pins torch==2.1.0 which conflicts with shared torch>=2.2 (stems/cover/vision).
+  # audiocraft pins torch==2.1.0 which conflicts with shared torch>=2.2 (stems/generate/classify).
   # Install companion deps via the [generate]/[all] extras, then audiocraft itself with --no-deps.
   if ($specs -contains "generate" -or $specs -contains "all") {
     Write-Host "Installing audiocraft (MusicGen) with --no-deps to keep torch>=2.2..."
@@ -253,7 +253,7 @@ function Install-SidecarExtra {
   }
   # PyPI defaults to CPU wheels on Windows; upgrade to CUDA when NVIDIA is present.
   $torchExtras = @(
-    "stems", "stems-melband", "generate", "classify", "vision", "cover", "cover-ref",
+    "stems", "stems-melband", "generate", "classify",
     "vocal-ml", "vocal-rvc", "all"
   )
   $needsCuda = $false
@@ -270,13 +270,13 @@ function Install-SidecarExtra {
   $pythonExe = if ($ctx.Python) { $ctx.Python } else { Join-Path $ctx.Venv "Scripts\python.exe" }
   if (-not (Test-Path $pythonExe)) { $pythonExe = Join-Path $ctx.Venv "python.exe" }
   $verifyExtras = if ($specs -contains "all") {
-    @("stems", "stems-melband", "generate", "classify", "vision", "cover", "cover-ref", "vocal", "vocal-ml")
+    @("stems", "stems-melband", "generate", "classify", "vocal", "vocal-ml")
   } else { $specs }
   foreach ($verifyExtra in $verifyExtras) {
     & $pythonExe -m ai_sidecar.install_validation --verify $verifyExtra
     if ($LASTEXITCODE -ne 0) { throw "Engine verification failed for $verifyExtra" }
   }
-  $modelExtras = @("stems", "generate", "classify", "vision", "cover", "cover-ref")
+  $modelExtras = @("stems", "generate", "classify")
   foreach ($modelExtra in $modelExtras) {
     if ($specs -contains $modelExtra -or $specs -contains "all") {
       Write-Host "Preparing $modelExtra model files for offline use..."

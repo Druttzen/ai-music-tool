@@ -4,7 +4,6 @@ mod app_layout;
 mod internal_plugins;
 mod model_access;
 mod installation_policy;
-mod canvas_handoff;
 mod process_progress;
 mod python_embed;
 mod sidecar_extra_install;
@@ -19,10 +18,6 @@ mod workspace_reset;
 use std::sync::Arc;
 use std::time::Duration;
 
-use canvas_handoff::{
-    canvas_preview_bytes, export_canvas_handoff, install_canvas_addon, launch_canvas_addon, suite_canvas_addon_status,
-    uninstall_canvas_addon,
-};
 use dsp_core::{export_mastered_bytes_with_progress, ExportMasteredResult, Loudness, StereoPhase};
 use sidecar_extra_install::{
     install_sidecar_extra, list_installed_sidecar_extras, probe_sidecar_extra_install_env,
@@ -164,12 +159,6 @@ pub fn run() {
             sidecar_status,
             sidecar_auth_token,
             ensure_sidecar,
-            canvas_preview_bytes,
-            export_canvas_handoff,
-            suite_canvas_addon_status,
-            launch_canvas_addon,
-            install_canvas_addon,
-            uninstall_canvas_addon,
             install_sidecar_extra,
             model_access::connect_huggingface,
             prepare_musicgen_model,

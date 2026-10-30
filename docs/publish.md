@@ -84,7 +84,7 @@ Minimum click-through:
 - [ ] Waveform / highlight
 - [ ] Export or LUFS if you use DSP
 - [ ] Vocal Embed plan/synthesize if you ship vocal features
-- [ ] Internal Canvas render if the Canvas plugin is installed; verify Music Exchange download separately
+- [ ] Music Exchange downloads successfully; image-generation and Canvas plugins are absent from Music Studio
 - [ ] Plugins shows useful model-download and voice-setup guidance; see [managed tools](managed-tools.md) for Hugging Face access, RVC checkpoints and DiffSinger voices
 
 ### 5. Optional ML extras
@@ -124,7 +124,7 @@ Follow the run and published assets on [GitHub Releases](https://github.com/Drut
 
 Published signed Studio releases are available through **Check for updates** / **Update Studio app** and the automatic startup update. Local unsigned installers and draft Releases are unavailable through that feed. Apple application signing/notarization is separate from the Tauri updater signature and is not configured by this workflow.
 
-Optional models and voices are provisioned separately inside Studio's managed data folder. FLUX downloads require Hugging Face account access and a connected read token; RVC and DiffSinger engine installation still requires compatible voice checkpoints. Follow [managed tools](managed-tools.md) before testing those features.
+Optional audio models and voices are provisioned separately inside Studio's managed data folder. RVC and DiffSinger include verified default voices; custom profiles require compatible checkpoints. Image models are managed by ai-pic-studio. Follow [managed tools](managed-tools.md) before testing the audio features.
 
 The Electron release and auto-update train is retired; migrate to Studio.
 

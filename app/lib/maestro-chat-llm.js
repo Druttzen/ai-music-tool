@@ -215,7 +215,6 @@ export function buildMaestroLlmMessages(history, snapshot) {
       structure: snapshot.structure,
       rules: snapshot.rules,
       hasAudioAnalysis: !!snapshot.hasAudioAnalysis,
-      hasImageAnalysis: !!snapshot.hasImageAnalysis,
       musicGenAvailable: !!snapshot.musicGenAvailable,
       hasMusicGenSketch: !!snapshot.hasMusicGenSketch,
       hasHighlightMelody: !!snapshot.hasHighlightMelody,
@@ -237,7 +236,7 @@ Respond ONLY with a JSON object (no markdown fences): {"reply": string, "patch":
   - mood: object with any of darkness/energy/aggression/emotion/complexity/space as 0-100 numbers.
   - tempo: like "128 BPM". vocal: a vocal role label. Others: strings.
 - "commands": optional app actions, allowed values: ${MAESTRO_COMMANDS.join(", ")}.
-  - mergeAudio/mergeImage: merge the user's analyzer results into the Suno fields (only when hasAudioAnalysis/hasImageAnalysis is true and the user asks to use them).
+  - mergeAudio: merge the user's analyzer results into the Suno fields (only when hasAudioAnalysis is true and the user asks to use them).
   - gotoPolish/gotoFinal: jump the guided path to the Polish or final copy step when the user asks to move on.
   - generateMusicGen: render a short MusicGen WAV preview from the current project style (only when musicGenAvailable is true and the user asks for a demo/preview/sketch). Often pair with gotoPolish.
   - generateMusicGenMelody: same as generateMusicGen but conditions on the loaded track audio (melody mode). Use when the user asks to regenerate with melody or has a MusicGen sketch loaded.

@@ -19,8 +19,7 @@ EXPOSE_HEADERS = (
     "Content-Disposition", "X-Job-Id", "X-Vocal-Embed-Engine",
     "X-Vocal-Transform-Mode", "X-Vocal-Transform-Has-Remix",
     "X-Vocal-Transform-Has-Vocals", "X-Vocal-Transform-Vocals-Url",
-    "X-Cover-Model", "X-Cover-Mode", "X-Cover-Width", "X-Cover-Height",
-    "X-Cover-Strength", "X-MusicGen-Model", "X-MusicGen-Duration-Sec",
+    "X-MusicGen-Model", "X-MusicGen-Duration-Sec",
     "X-MusicGen-Mode", "X-AceStep-Model", "X-AceStep-Duration-Sec", "X-AceStep-Mode",
 )
 

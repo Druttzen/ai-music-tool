@@ -46,7 +46,6 @@ export function buildStandardPrompt({
   intensityText,
   mode,
   audioAnalysis,
-  imageAnalysis,
   coProducerOutput,
   notes,
   scores,
@@ -88,7 +87,7 @@ Mode: ${mode}
 
 ${audioAnalysis ? `AUDIO DNA:\n${audioAnalysis.summary}` : ""}
 
-${imageAnalysis ? `IMAGE DNA:\n${imageAnalysis.summary}` : ""}
+
 
 CO-PRODUCER:
 ${coProducerOutput || "No co-producer notes yet."}

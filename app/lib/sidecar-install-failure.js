@@ -6,7 +6,7 @@ export function describeSidecarInstallFailure(error) {
     const model = text.match(/huggingface\.co\/([\w.-]+\/[\w.-]+)/i)?.[1];
     return {
       kind: "model-access", retryable: false,
-      actionUrl: `https://huggingface.co/${model || "black-forest-labs/FLUX.1-schnell"}`,
+      actionUrl: model ? `https://huggingface.co/${model}` : "https://huggingface.co/settings/tokens",
       message: "Model access required: accept the model's conditions on Hugging Face, then open Plugins → Model download access and connect a read token from that account before retrying. Auto Fail-Safe cannot grant account access.",
     };
   }

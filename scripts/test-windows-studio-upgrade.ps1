@@ -31,7 +31,7 @@ try {
   $retained = Join-Path $installRoot 'data/profile/updater-smoke-retain.txt'
   New-Item -ItemType Directory -Path (Split-Path $retained) -Force | Out-Null
   Set-Content -LiteralPath $retained -Value 'preserve-user-data'
-  $activation = Join-Path $installRoot 'data/addons/canvas/plugin.json'
+  $activation = Join-Path $installRoot 'data/addons/acestep/plugin.json'
   New-Item -ItemType Directory -Path (Split-Path $activation) -Force | Out-Null
   Set-Content -LiteralPath $activation -Value '{"smoke":true}'
   Run-Installer $setup.FullName @('/S', "/D=$otherRoot") 1638

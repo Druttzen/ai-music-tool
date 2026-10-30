@@ -23,9 +23,8 @@ import type { PipelineInputFields } from "./use-pipeline-input";
 
 function buildSourcePrompt(
   audioAnalysis: PipelineInputFields["audioAnalysis"],
-  imageAnalysis: PipelineInputFields["imageAnalysis"],
 ) {
-  return buildUsableAnalyzerStylePrompt(audioAnalysis ?? null, imageAnalysis ?? null);
+  return buildUsableAnalyzerStylePrompt(audioAnalysis ?? null);
 }
 
 /**
@@ -367,8 +366,8 @@ export function usePromptPipeline(input: PipelineInputFields) {
   ]);
 
   const sourcePrompt = useMemo(
-    () => buildSourcePrompt(input.audioAnalysis, input.imageAnalysis),
-    [input.audioAnalysis, input.imageAnalysis],
+    () => buildSourcePrompt(input.audioAnalysis),
+    [input.audioAnalysis],
   );
 
   return {

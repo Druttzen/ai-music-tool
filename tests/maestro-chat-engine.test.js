@@ -186,9 +186,10 @@ describe("maestro-chat-engine replies", () => {
     expect(res.reply).toMatch(/no track analysis yet/i);
   });
 
-  it("merge image analysis emits mergeImage command when analysis exists", () => {
+  it("image requests point to ai-pic-studio without invoking a music command", () => {
     const res = buildMaestroReply("merge the image analysis", { ...SNAPSHOT, hasImageAnalysis: true });
-    expect(res.commands).toContain("mergeImage");
+    expect(res.commands).toEqual([]);
+    expect(res.reply).toContain("ai-pic-studio");
   });
 
   it("navigation requests emit guided-path commands", () => {

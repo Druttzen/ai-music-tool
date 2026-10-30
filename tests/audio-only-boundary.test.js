@@ -31,8 +31,11 @@ describe("audio-only product boundary", () => {
     }
   });
 
-  it("keeps Canvas direct and every other project portable", () => {
-    expect(fs.existsSync(path.join(ROOT, "app/lib/canvas-addon-client.js"))).toBe(true);
+  it("keeps music project exchange without image plugin entry points", () => {
+    expect(fs.existsSync(path.join(ROOT, "app/lib/desktop-addon-host.js"))).toBe(true);
+    for (const file of ["app/canvas/page.jsx", "app/components/center-cover-tools-panel.jsx", "src-tauri/src/canvas_handoff.rs", "ai-sidecar/ai_sidecar/cover_generator.py", "ai-sidecar/ai_sidecar/vision_analyzer.py"]) {
+      expect(fs.existsSync(path.join(ROOT, file)), file).toBe(false);
+    }
     expect(fs.existsSync(path.join(ROOT, "app/lib/music-project-exchange.js"))).toBe(true);
     expect(fs.existsSync(path.join(ROOT, "src-tauri/src/video_handoff.rs"))).toBe(false);
   });

@@ -10,7 +10,7 @@ Run standalone:
     uvicorn ai_sidecar.main:app --port 8723
 
 Capabilities: analysis (this file), stem separation (Demucs), generation
-(MusicGen + ACE-Step bridge), covers (FLUX), vision (BLIP/CLIP), vocal
+(MusicGen + ACE-Step bridge), vocal
 synthesis (placement-mix / DSP / RVC / DiffSinger), and vocal region
 transform — see registry.py for the catalog.
 """
@@ -61,17 +61,8 @@ from .youtube_sonic import resolve_youtube_audio_sonic
 from .sonic_signature import extract_sonic_signature
 from .acousticbrainz import fetch_acousticbrainz_features
 from .genre_classifier import active_genre_model_id, classify_music_genres
-from .vision_analyzer import CLIP_MODEL_ID, MODEL_ID as VISION_MODEL_ID
-from .vision_analyzer import caption_image_bytes, clip_tags_for_image_bytes, vision_analysis_available
 from .musicgen import active_musicgen_model_id, generation_available
 from .acestep_bridge import SONG_MEDIA_TYPES, acestep_configured, normalize_song_format
-from .cover_generator import active_cover_model_id, cover_available, generate_cover_png
-from .cover_ref_generator import (
-    MAX_COVER_REF_UPLOAD_BYTES,
-    active_cover_ref_model_id,
-    cover_ref_available,
-    generate_cover_from_image_png,
-)
 from .fail_safe_fix import FixPushRequest, FixPushResponse, fix_push, maintainer_enabled, repo_root
 from .fail_safe_runtime import RuntimeDeliverRequest, RuntimeDeliverResponse, deliver_runtime_report
 from .device import DeviceInfo, detect_device, peek_device, select_device
@@ -101,7 +92,6 @@ from .idle import (
 _SIDECAR_TOKEN = os.environ.get("AIMC_SIDECAR_TOKEN", "").strip()
 _SIDECAR_AUTH_HEADER = "x-aimc-sidecar-token"
 MAX_AUDIO_UPLOAD_BYTES = 512 * 1024 * 1024
-MAX_IMAGE_UPLOAD_BYTES = 32 * 1024 * 1024
 _LOG = logging.getLogger("ai_sidecar")
 
 
@@ -213,7 +203,6 @@ class Health(BaseModel):
     stems_available: bool
     stems_melband_available: bool = False
     genre_available: bool
-    vision_available: bool
     vocal_embed_plan_available: bool
     vocal_synthesis_available: bool
     vocal_ml_available: bool
@@ -223,8 +212,6 @@ class Health(BaseModel):
     generate_available: bool
     acestep_available: bool = False
     vocal_transform_available: bool = False
-    cover_available: bool = False
-    cover_ref_available: bool = False
     fix_push_available: bool = False
     maintainer_mode: bool = False
     device_info: DeviceInfo | None = None
@@ -278,12 +265,6 @@ class Analysis(BaseModel):
     genre_model: str | None = None
 
 
-class ImageAnalysis(BaseModel):
-    caption: str | None = None
-    caption_model: str | None = None
-    clip_tags: list[GenrePrediction] | None = None
-    clip_model: str | None = None
-    device: str
 
 
 class YoutubeResolveRequest(BaseModel):
@@ -359,8 +340,6 @@ def _stems_available() -> bool:
     return stems_available()
 
 
-def _vision_available() -> bool:
-    return vision_analysis_available()
 
 
 @app.get("/health", response_model=Health)
@@ -381,7 +360,6 @@ def health(request: Request) -> Health:
         stems_available=flags["stems_available"],
         stems_melband_available=flags["stems_melband_available"],
         genre_available=flags["genre_available"],
-        vision_available=flags["vision_available"],
         vocal_embed_plan_available=flags["vocal_embed_plan_available"],
         vocal_synthesis_available=flags["vocal_synthesis_available"],
         vocal_ml_available=flags["vocal_ml_available"],
@@ -391,8 +369,6 @@ def health(request: Request) -> Health:
         generate_available=flags["generate_available"],
         acestep_available=flags["acestep_available"],
         vocal_transform_available=flags["vocal_transform_available"],
-        cover_available=flags["cover_available"],
-        cover_ref_available=flags["cover_ref_available"],
         fix_push_available=maintainer_enabled() and bool(repo_root()),
         maintainer_mode=maintainer_enabled(),
         device_info=info.as_dict(),
@@ -624,53 +600,6 @@ def _analyze_audio_sync(raw: bytes) -> Analysis:
     )
 
 
-@app.post("/analyze-image", response_model=ImageAnalysis)
-async def analyze_image(
-    file: UploadFile = File(...),
-    caption: bool = Form(True),
-    clip_tags: bool = Form(True),
-) -> ImageAnalysis:
-    """Optional BLIP captioning + CLIP tags when the vision extra is installed."""
-    if not vision_analysis_available():
-        raise HTTPException(
-            status_code=503,
-            detail="vision deps missing — npm run sidecar:vision",
-        )
-
-    raw = await _read_upload_limited(file, MAX_IMAGE_UPLOAD_BYTES)
-    if not raw:
-        raise HTTPException(status_code=400, detail="empty upload")
-
-    device = select_device()
-    text = (
-        await asyncio.to_thread(caption_image_bytes, raw, device="cpu")
-        if caption
-        else None
-    )
-    if caption and not text and not clip_tags:
-        raise HTTPException(status_code=422, detail="could not caption image")
-
-    clip_raw = (
-        await asyncio.to_thread(clip_tags_for_image_bytes, raw, device="cpu")
-        if clip_tags
-        else None
-    )
-    clip_predictions = (
-        [GenrePrediction(label=item["label"], score=item["score"]) for item in clip_raw]
-        if clip_raw
-        else None
-    )
-
-    if caption and not text and not clip_predictions:
-        raise HTTPException(status_code=422, detail="could not analyze image")
-
-    return ImageAnalysis(
-        caption=text,
-        caption_model=VISION_MODEL_ID if text else None,
-        clip_tags=clip_predictions,
-        clip_model=CLIP_MODEL_ID if clip_predictions else None,
-        device=device,
-    )
 
 
 class GenerateRequest(BaseModel):
@@ -1143,114 +1072,10 @@ async def vocal_transform_download(job_id: str, kind: str):
     return FileResponse(path, media_type="audio/wav", filename=name)
 
 
-class CoverRequest(BaseModel):
-    prompt: str
-    width: int = 1024
-    height: int = 1024
-    seed: int | None = None
-    num_inference_steps: int = 4
 
 
-@app.post("/cover")
-async def generate_cover(body: CoverRequest):
-    """Optional FLUX text→album cover (requires `cover` extra)."""
-    if not cover_available():
-        raise HTTPException(
-            status_code=503,
-            detail="cover deps missing — npm run sidecar:cover",
-        )
-
-    prompt = str(body.prompt or "").strip()
-    if not prompt:
-        raise HTTPException(status_code=400, detail="prompt is required")
-
-    device = select_device()
-    try:
-        png, meta = await asyncio.to_thread(generate_cover_png,
-            prompt,
-            width=body.width,
-            height=body.height,
-            seed=body.seed,
-            num_inference_steps=body.num_inference_steps,
-            device=device,
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
-
-    return Response(
-        content=png,
-        media_type="image/png",
-        headers={
-            "Content-Disposition": 'inline; filename="album-cover.png"',
-            "X-Cover-Model": str(meta.get("model") or active_cover_model_id()),
-            "X-Cover-Mode": str(meta.get("mode") or "text"),
-            "X-Cover-Width": str(meta.get("width") or body.width),
-            "X-Cover-Height": str(meta.get("height") or body.height),
-        },
-    )
 
 
-@app.post("/cover-ref")
-async def generate_cover_ref(
-    prompt: str = Form(...),
-    strength: float = Form(0.55),
-    width: int = Form(1024),
-    height: int = Form(1024),
-    seed: int | None = Form(None),
-    num_inference_steps: int = Form(4),
-    image: UploadFile = File(...),
-):
-    """Optional FLUX img2img cover from a reference image (requires `cover-ref` extra)."""
-    if not cover_ref_available():
-        raise HTTPException(
-            status_code=503,
-            detail="cover-ref deps missing — npm run sidecar:cover-ref",
-        )
-
-    text = str(prompt or "").strip()
-    if not text:
-        raise HTTPException(status_code=400, detail="prompt is required")
-
-    raw = await image.read(MAX_COVER_REF_UPLOAD_BYTES + 1)
-    if not raw:
-        raise HTTPException(status_code=400, detail="empty image upload")
-    if len(raw) > MAX_COVER_REF_UPLOAD_BYTES:
-        raise HTTPException(
-            status_code=413,
-            detail=f"reference image exceeds {MAX_COVER_REF_UPLOAD_BYTES // (1024 * 1024)} MB limit",
-        )
-
-    device = select_device()
-    try:
-        png, meta = await asyncio.to_thread(generate_cover_from_image_png,
-            raw,
-            text,
-            strength=strength,
-            width=width,
-            height=height,
-            seed=seed,
-            num_inference_steps=num_inference_steps,
-            device=device,
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
-
-    return Response(
-        content=png,
-        media_type="image/png",
-        headers={
-            "Content-Disposition": 'inline; filename="album-cover-ref.png"',
-            "X-Cover-Model": str(meta.get("model") or active_cover_ref_model_id()),
-            "X-Cover-Mode": str(meta.get("mode") or "img2img"),
-            "X-Cover-Strength": str(meta.get("strength") or strength),
-            "X-Cover-Width": str(meta.get("width") or width),
-            "X-Cover-Height": str(meta.get("height") or height),
-        },
-    )
 
 
 @app.post("/vocal-embed/align-preview", response_model=VocalAlignPreviewResponse)

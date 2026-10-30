@@ -23,7 +23,6 @@ bundle AGPL/GPL or non-commercial model weights in core product paths.
 | --- | --- | --- | --- |
 | Ollama | MIT | Local LLM server | Support through existing OpenAI-compatible provider preset; do not bundle. |
 | llama.cpp | MIT | Local LLM runtime | Good future target for advanced local setup docs or optional CLI detection. |
-| BLIP / CLIP via Hugging Face Transformers | Mixed model licenses | Image captioning | Optional sidecar `vision` extra — `POST /analyze-image` (BLIP base + CLIP zero-shot tags). Browser pixel analyzer remains default. |
 | Demucs | MIT code | Stem separation | Already used as optional `stems` extra; keep heavy install opt-in. |
 | Spleeter | MIT | Faster stem separation | Possible optional fallback if users prefer speed over quality; no default bundle. |
 
@@ -41,11 +40,11 @@ bundle AGPL/GPL or non-commercial model weights in core product paths.
 
 1. ~~Harden Maestro LLM JSON with Zod schemas and explicit command validation.~~ — **done** (`repairMaestroLlmJson` + Zod in `maestro-chat-llm.js`).
 2. ~~Extend sidecar audio analysis using the existing `librosa` dependency.~~ — **done** (sonic `time_signature` / `timeline_segments` promoted into merge, Suno style, and track editor).
-3. ~~Optional image captioning via `POST /analyze-image` (vision extra)~~ — **done** (`npm run sidecar:vision`).
+3. Image captioning and BLIP/CLIP have moved to ai-pic-studio; they are outside Music Studio's plugin scope.
 4. ~~Prototype wavesurfer.js~~ — **shipped default-on** (opt out with `NEXT_PUBLIC_WAVESURFER_PROTOTYPE=0` or classic toggle).
 5. Evaluate DSP crates only after adding benchmark-style tests around current output.
 6. Maestro LLM catalog grounding — local retrieval from style catalog + CC0 concepts (`maestro-catalog-grounding.js`).
-7. Roadmap leftovers — tempo descriptors, negative guard packs, era/trend catalogs, metaphor surprise rolls, ~~DistilHuBERT genre override~~ (document + classify install hint; set `AIMC_GENRE_MODEL`), ~~MFA guide-vocal alignment guided setup~~ (`docs/mfa.md` + ready/heuristic badges; CLIP vision tags: **done**).
+7. Roadmap leftovers — tempo descriptors, negative guard packs, era/trend catalogs, metaphor surprise rolls, ~~DistilHuBERT genre override~~ (document + classify install hint; set `AIMC_GENRE_MODEL`), ~~MFA guide-vocal alignment guided setup~~ (`docs/mfa.md` + ready/heuristic badges).
 8. ~~MusicGen opt-in endpoint (`POST /generate`)~~ — **done** (`npm run sidecar:generate`; CC-BY-NC weights not bundled).
 
 ## Current Evaluation Decisions

@@ -1,7 +1,7 @@
 /**
- * One-shot desktop startup install: missing sidecar extras + Canvas addon.
+ * One-shot desktop startup install: optional audio sidecar extras.
  */
-import { isDesktopAddonHost, getCanvasAddonStatus } from "./canvas-addon-client";
+import { isDesktopAddonHost } from "./desktop-addon-host";
 import {
   fetchSidecarHealthAfterExtraInstall,
 } from "./sidecar-extra-install-client";
@@ -46,7 +46,6 @@ function mergeState(state, patch) {
  *   isDesktop?: boolean,
  *   waitForSidecar?: (ms: number) => Promise<boolean>,
  *   fetchHealth?: () => Promise<object|null>,
- *   getCanvasStatus?: () => Promise<{ installed?: boolean }>,
  *   now?: () => number,
  * }} [deps]
  * @param {(state: object) => void} onState
@@ -68,7 +67,6 @@ export async function runStartupAddonInstall(deps = {}, onState = () => {}) {
       if (owned) return owned;
       return fetchSidecarHealthInventory();
     });
-  const getCanvasStatus = deps.getCanvasStatus ?? getCanvasAddonStatus;
   const now = deps.now ?? Date.now;
 
   let state = {
@@ -85,19 +83,8 @@ export async function runStartupAddonInstall(deps = {}, onState = () => {}) {
     await waitSidecar(45_000);
     health = await fetchHealth().catch(() => null);
   }
-  let canvasInstalled = true;
-  try {
-    const canvas = await getCanvasStatus();
-    canvasInstalled = Boolean(canvas?.installed);
-  } catch {
-    canvasInstalled = true;
-  }
-
   const missingExtras = listMissingSidecarExtrasForInstall(health);
-  const jobs = buildStartupInstallJobs(missingExtras, {
-    includeCanvas: isDesktop,
-    canvasInstalled,
-  });
+  const jobs = buildStartupInstallJobs(missingExtras);
 
   if (!health && jobs.length === 0) {
     const next = mergeState(state, {
@@ -129,8 +116,6 @@ export async function runStartupAddonInstall(deps = {}, onState = () => {}) {
     etaLabel: "",
   });
   onState(optionalState);
-  return { skipped: true, reason: "optional-addons", jobs };
-
   return { skipped: true, reason: "optional-addons", jobs };
 }
 

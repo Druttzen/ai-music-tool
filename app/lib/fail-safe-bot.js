@@ -151,7 +151,7 @@ export function buildRuntimeHealthReport(input = {}) {
       title: "Canvas 2D unavailable",
       detail: "This environment cannot create a 2D canvas context.",
       fixCommands: [],
-      safeFallback: "Cover/canvas tools are skipped; prompt and sidecar tools still work.",
+      safeFallback: "Waveform drawing may be unavailable; audio playback and prompt tools still work.",
       docsPath: "docs/fail-safe-bot.md",
     });
   }

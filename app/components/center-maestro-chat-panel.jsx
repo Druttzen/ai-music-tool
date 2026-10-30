@@ -31,7 +31,7 @@ import { PROJECT_WORKSPACE_RESET_EVENT } from "../lib/project-workspace-reset";
 import { readPendingMaestroPrefill } from "../lib/maestro-prefill";
 
 const COMMAND_LABELS = {
-  mergeAudio: "Audio style", mergeImage: "Image style", gotoPolish: "Polish",
+  mergeAudio: "Audio style", gotoPolish: "Polish",
   gotoFinal: "Final step", focusVocalEmbed: "Vocal studio",
   generateMusicGen: "Music preview", generateMusicGenMelody: "Melody preview",
 };
@@ -116,13 +116,12 @@ export const CenterMaestroChatPanel = memo(function CenterMaestroChatPanel() {
     setGeneratedLyrics,
     setGuidedStep,
     applyAudioToSunoStyle,
-    applyImageToSunoStyle,
     captureSnapshot,
     setStatusWithTime,
     copyToClipboard,
     generateMusicFromPrompt,
   } = useProjectWorkspaceActions();
-  const { audioAnalysis, imageAnalysis, sidecarGenerateAvailable } = useProjectWorkspaceAnalyzerState();
+  const { audioAnalysis, sidecarGenerateAvailable } = useProjectWorkspaceAnalyzerState();
 
   const [messages, setMessages] = useState(() => [createMaestroGreeting()]);
   const [draft, setDraft] = useState("");
@@ -190,7 +189,6 @@ export const CenterMaestroChatPanel = memo(function CenterMaestroChatPanel() {
           ).toFixed(1)
         : "",
       hasAudioAnalysis: !!audioAnalysis,
-      hasImageAnalysis: !!imageAnalysis,
       hasMusicGenSketch: audioAnalysis?.sourceEngine === "musicgen",
       hasHighlightMelody: hasMeaningfulHighlightRange(audioAnalysis),
       musicGenAvailable: !!sidecarGenerateAvailable,
@@ -223,7 +221,6 @@ export const CenterMaestroChatPanel = memo(function CenterMaestroChatPanel() {
       generatedLyrics,
       scores,
       audioAnalysis,
-      imageAnalysis,
       sidecarGenerateAvailable,
     ],
   );
@@ -313,7 +310,6 @@ export const CenterMaestroChatPanel = memo(function CenterMaestroChatPanel() {
       };
       return runMaestroCommands(commands || [], {
         mergeAudio: () => { captureSnapshot("before Maestro audio merge"); return applyAudioToSunoStyle(); },
-        mergeImage: () => { captureSnapshot("before Maestro image merge"); return applyImageToSunoStyle(); },
         gotoPolish: () => { setGuidedStep(resolvePolishStepIndex()); return { status: "completed", message: "Polish step opened" }; },
         gotoFinal: () => { setGuidedStep(getStepCount() - 1); return { status: "completed", message: "Final step opened" }; },
         focusVocalEmbed: () => {
@@ -336,8 +332,7 @@ export const CenterMaestroChatPanel = memo(function CenterMaestroChatPanel() {
     },
     [
       applyAudioToSunoStyle,
-      applyImageToSunoStyle,
-      audioAnalysis,
+        audioAnalysis,
       captureSnapshot,
       generateMusicFromPrompt,
       idea,

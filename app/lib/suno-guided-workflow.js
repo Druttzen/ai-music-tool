@@ -71,7 +71,7 @@ export const SUNO_GUIDED_STEPS = [
     name: "Lyric direction",
     line: "Lyric direction: set theme, style, and mode so the app builds your Suno ‘Lyrics’ field coherently with bracket rules.",
     where: "Lyric Style Generator — pick Lyric Style, then Co-Producer · Generate Lyrics for a draft matched to that style prompt.",
-    next: "Polish step: optional Voice Character Studio (trait map from vocal audio), Suno Voice Style, then analyzers if you want track/image DNA.",
+    next: "Polish step: optional Voice Character Studio (trait map from vocal audio), Suno Voice Style, then analyzers if you want track DNA.",
     optimal: "Use [Verse] / [Chorus] in generated content so Suno can section correctly; keep Style box for sound only.",
   },
   {
