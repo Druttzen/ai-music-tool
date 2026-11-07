@@ -41,8 +41,12 @@ test.describe("Sidecar UI smoke", () => {
     });
   });
 
-  test("Demucs stem separation shows graceful error when stems extra is missing", async ({ page }) => {
-    // Exercise the missing-plugin response even on machines with Demucs installed.
+  test("Demucs shows a graceful error if a previously ready engine becomes unavailable", async ({ page }) => {
+    await page.route("**/health", async (route) => {
+      const response = await route.fetch();
+      const health = await response.json();
+      await route.fulfill({ response, json: { ...health, stems_available: true } });
+    });
     await page.route("**/separate", (route) => route.fulfill({
       status: 503,
       contentType: "application/json",

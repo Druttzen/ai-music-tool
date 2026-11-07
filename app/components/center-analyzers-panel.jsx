@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AudioTrackEditor } from "./audio-track-editor";
 import { DropBox, Panel } from "./ui-blocks";
 
@@ -11,7 +11,9 @@ import { LocalGeneratePanel } from "./local-generate-panel";
 
 import { LocalCoverRemixControls } from "./local-cover-remix-controls";
 import { musicGenInstallHint, missingSidecarInstallHints } from "../lib/sidecar-capabilities";
-import { fetchSidecarHealth } from "../lib/sidecar-bridge";
+import { fetchSidecarHealth, resetSidecarHealthCache, waitForSidecar } from "../lib/sidecar-bridge";
+import { isTauriApp } from "../lib/dsp-bridge";
+import { SIDECAR_EXTRAS_CHANGED_EVENT } from "../lib/sidecar-startup-install";
 import {
   formatSidecarExtraInstallStatus,
   installSidecarExtra,
@@ -102,17 +104,28 @@ export const CenterAnalyzersPanel = memo(function CenterAnalyzersPanel() {
   );
 
   const [sidecarHealth, setSidecarHealth] = useState(null);
+  const healthRefreshGeneration = useRef(0);
+  const audioEngineBusy = stemSeparationBusy || generateMusicBusy || generateSongBusy || vocalTransformBusy || localCoverRemixBusy;
   useEffect(() => {
     if (sidecarAiStatus !== "ready") {
+      healthRefreshGeneration.current += 1;
       setSidecarHealth(null);
       return undefined;
     }
     let cancelled = false;
-    void fetchSidecarHealth().then((h) => {
-      if (!cancelled) setSidecarHealth(h);
-    });
+    const refresh = () => {
+      const generation = ++healthRefreshGeneration.current;
+      resetSidecarHealthCache();
+      void fetchSidecarHealth().then((h) => {
+        if (!cancelled && generation === healthRefreshGeneration.current) setSidecarHealth(h);
+      });
+    };
+    refresh();
+    window.addEventListener(SIDECAR_EXTRAS_CHANGED_EVENT, refresh);
     return () => {
       cancelled = true;
+      healthRefreshGeneration.current += 1;
+      window.removeEventListener(SIDECAR_EXTRAS_CHANGED_EVENT, refresh);
     };
   }, [sidecarAiStatus, sidecarGenerateAvailable, sidecarAcestepAvailable, sidecarStemsMelbandAvailable, sidecarVocalTransformAvailable]);
 
@@ -120,10 +133,35 @@ export const CenterAnalyzersPanel = memo(function CenterAnalyzersPanel() {
   const missingCaps = missingSidecarInstallHints(sidecarHealth);
   const llmStyleReady = isCoProducerLlmReady(coProducerLlmSettings);
   const [extraInstallBusy, setExtraInstallBusy] = useState(/** @type {string|null} */ (null));
+  const [engineStartBusy, setEngineStartBusy] = useState(false);
   const rvcAvailable = Boolean(sidecarHealth?.vocal_rvc_available);
+
+  const onStartLocalEngine = useCallback(async () => {
+    const generation = ++healthRefreshGeneration.current;
+    setEngineStartBusy(true);
+    try {
+      setStatusWithTime("Starting local audio engines…");
+      if (!await waitForSidecar(isTauriApp() ? 120_000 : 60_000)) {
+        throw new Error("Local audio engines could not start. Open Plugins to check Sidecar status.");
+      }
+      const health = await refreshSidecarCapabilities();
+      if (health && generation === healthRefreshGeneration.current) setSidecarHealth(health);
+      window.dispatchEvent(new CustomEvent("aimc-sidecar-refresh"));
+      setStatusWithTime("Local audio engine status refreshed");
+    } catch (err) {
+      setStatusWithTime(err instanceof Error ? err.message : "Could not start local engines", "error");
+    } finally {
+      setEngineStartBusy(false);
+    }
+  }, [refreshSidecarCapabilities, setStatusWithTime]);
 
   const onInstallMissingExtra = useCallback(
     async (extraId) => {
+      if (audioEngineBusy) {
+        setStatusWithTime("Wait for the current audio job to finish before setting up models.", "info");
+        return;
+      }
+      const generation = ++healthRefreshGeneration.current;
       const id = normalizeSidecarExtraId(extraId);
       setExtraInstallBusy(id);
       try {
@@ -135,7 +173,10 @@ export const CenterAnalyzersPanel = memo(function CenterAnalyzersPanel() {
         );
         reportSidecarExtraInstallIfFailed(`addons.install:${id}`, result);
         const health = await refreshSidecarCapabilities({ waitForExtraId: id });
-        if (health) setSidecarHealth(health);
+        if (health && generation === healthRefreshGeneration.current) setSidecarHealth(health);
+        if (result?.ok) {
+          window.dispatchEvent(new CustomEvent(SIDECAR_EXTRAS_CHANGED_EVENT, { detail: { repairedExtraId: id } }));
+        }
       } catch (err) {
         reportSidecarExtraInstallIfFailed(`addons.install:${id}`, null, err);
         setStatusWithTime(err instanceof Error ? err.message : "Could not install extra", "error");
@@ -143,7 +184,7 @@ export const CenterAnalyzersPanel = memo(function CenterAnalyzersPanel() {
         setExtraInstallBusy(null);
       }
     },
-    [refreshSidecarCapabilities, setStatusWithTime],
+    [audioEngineBusy, refreshSidecarCapabilities, setStatusWithTime],
   );
 
 
@@ -246,7 +287,7 @@ export const CenterAnalyzersPanel = memo(function CenterAnalyzersPanel() {
                   </span>
                   <button
                     type="button"
-                    disabled={extraInstallBusy !== null}
+                    disabled={extraInstallBusy !== null || audioEngineBusy}
                     onClick={() => void onInstallMissingExtra(id)}
                     className="rounded-md border border-cyan-400/35 bg-cyan-500/15 px-2 py-0.5 font-sans text-[10px] font-bold text-cyan-50 hover:bg-cyan-500/25 disabled:opacity-50"
                   >
@@ -371,6 +412,12 @@ export const CenterAnalyzersPanel = memo(function CenterAnalyzersPanel() {
                 sidecarAcestepAvailable={sidecarAcestepAvailable}
                 sidecarStemsMelbandAvailable={sidecarStemsMelbandAvailable}
                 melbandModels={sidecarHealth?.capabilities?.find(cap => cap.id === "stems-melband")?.models}
+                demucsReady={Boolean(sidecarHealth?.stems_available)}
+                stemsEngineChecked={sidecarAiStatus === "ready" && sidecarHealth !== null}
+                onStartStems={onStartLocalEngine}
+                onInstallStems={onInstallMissingExtra}
+                stemInstallBusy={extraInstallBusy !== null || engineStartBusy}
+                stemSetupBlocked={audioEngineBusy}
                 onTransformVocals={transformVocalsOnTrack}
                 vocalTransformBusy={vocalTransformBusy}
                 sidecarVocalTransformAvailable={sidecarVocalTransformAvailable}
@@ -388,6 +435,11 @@ export const CenterAnalyzersPanel = memo(function CenterAnalyzersPanel() {
                     generateAvailable={sidecarGenerateAvailable}
                     acestepAvailable={sidecarAcestepAvailable}
                     vocalTransformAvailable={sidecarVocalTransformAvailable}
+                    sidecarStatus={sidecarAiStatus === "ready" && !sidecarHealth ? "checking" : sidecarAiStatus}
+                    engineStartBusy={engineStartBusy}
+                    onStartEngine={onStartLocalEngine}
+                    onInstallStems={() => onInstallMissingExtra("stems-melband")}
+                    engineInstallBusy={extraInstallBusy !== null}
                     onGenerate={runLocalCoverRemix}
                     compact
                   />

@@ -35,7 +35,8 @@ def preferred_stems_backend() -> str:
     try:
         from .stems_melband import melband_available
 
-        if melband_available():
+        from .model_readiness import melband_models_cached
+        if melband_available() and any(melband_models_cached().values()):
             return "melband"
     except Exception:
         pass
@@ -107,7 +108,7 @@ def _read_demucs_audio(path, model, torch):
 
 @register("stems.separate")
 def run_stem_separate(ctx: JobContext) -> dict[str, Any]:
-    from .stems_melband import is_melband_model_name, melband_available, run_melband_separate
+    from .stems_melband import is_melband_model_name, melband_available, preferred_melband_model_name, run_melband_separate
 
     model_name = str(ctx.payload.get("model_name") or "auto")
     want_melband = is_melband_model_name(model_name) or (
@@ -119,7 +120,7 @@ def run_stem_separate(ctx: JobContext) -> dict[str, Any]:
                 raise RuntimeError("Mel-Band RoFormer deps missing — npm run sidecar:stems-melband")
         else:
             if not is_melband_model_name(model_name):
-                ctx.payload["model_name"] = "melband-clean"
+                ctx.payload["model_name"] = preferred_melband_model_name()
             return normalize_stems_result(run_melband_separate(ctx))
 
     if model_name == "auto":

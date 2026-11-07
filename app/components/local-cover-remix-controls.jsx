@@ -14,6 +14,11 @@ export const LocalCoverRemixControls = memo(function LocalCoverRemixControls({
   generateAvailable = false,
   acestepAvailable = false,
   vocalTransformAvailable = false,
+  sidecarStatus = "ready",
+  engineStartBusy = false,
+  engineInstallBusy = false,
+  onStartEngine,
+  onInstallStems,
   onGenerate,
   compact = false,
 }) {
@@ -41,6 +46,8 @@ export const LocalCoverRemixControls = memo(function LocalCoverRemixControls({
     [generateAvailable, acestepAvailable, vocalTransformAvailable],
   );
   const plan = useMemo(() => resolveLocalCoverRemixEngine(mode, health), [mode, health]);
+  const engineUnchecked = sidecarStatus !== "ready" && !plan.engine;
+  const operationBusy = busy || engineStartBusy || engineInstallBusy;
   const canHighlight = analysis && hasMeaningfulHighlightRange(analysis);
 
   if (!onGenerate || !analysis) return null;
@@ -98,10 +105,21 @@ export const LocalCoverRemixControls = memo(function LocalCoverRemixControls({
       <p className="text-[10px] text-white/50">
         Engine:{" "}
         <span className={plan.engine ? "text-emerald-200/90" : "text-amber-200/90"}>
-          {plan.engine || "unavailable"}
+          {plan.engine || (engineUnchecked ? "not checked" : "setup required")}
         </span>
-        {plan.reason ? ` — ${plan.reason}` : ""}
+        {engineUnchecked ? " — start local engines to check installed models" : plan.reason ? ` — ${plan.reason}` : ""}
       </p>
+      {!plan.engine && engineUnchecked && onStartEngine ? (
+        <button type="button" disabled={operationBusy} onClick={() => void onStartEngine()}
+          className="rounded-xl border border-violet-300/40 bg-violet-500/25 px-3 py-2 text-[11px] font-bold text-violet-50 disabled:opacity-50">
+          {engineStartBusy ? "Starting local engines…" : "Start local engines"}
+        </button>
+      ) : !plan.engine && mode === "remix" && onInstallStems ? (
+        <button type="button" disabled={operationBusy} onClick={() => void onInstallStems()}
+          className="rounded-xl border border-violet-300/40 bg-violet-500/25 px-3 py-2 text-[11px] font-bold text-violet-50 disabled:opacity-50">
+          {engineInstallBusy ? "Setting up stem models…" : "Set up stem separation"}
+        </button>
+      ) : null}
 
       {mode === "cover" && plan.engine === "acestep" ? (
         <label className="block space-y-1">
@@ -168,7 +186,7 @@ export const LocalCoverRemixControls = memo(function LocalCoverRemixControls({
         <button
           type="button"
           data-testid="local-cover-remix-generate"
-          disabled={busy || !plan.engine}
+          disabled={operationBusy || !plan.engine}
           onClick={() =>
             void onGenerate({
               mode,
@@ -186,7 +204,7 @@ export const LocalCoverRemixControls = memo(function LocalCoverRemixControls({
         </button>
         <button
           type="button"
-          disabled={busy || !plan.engine}
+          disabled={operationBusy || !plan.engine}
           onClick={() =>
             void onGenerate({
               mode,

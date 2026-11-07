@@ -136,6 +136,27 @@ describe("Sidecar Download all", () => {
     expect(mocks.install.mock.calls).toEqual([["stems"]]);
   });
 
+  it("repairs a partially cached Mel-Band addon and broadcasts its new model state", async () => {
+    mocks.installed = new Set(Object.keys(SIDECAR_EXTRA_NPM));
+    mocks.health = { capabilities: [{ id: "stems-melband", available: true, runtimeReady: true,
+      models: { "melband-clean": true, melband: false } }] };
+    const changed = vi.fn();
+    window.addEventListener("aimc-sidecar-extras-changed", changed);
+    try {
+      const downloadAll = await ready();
+      const repair = screen.getByTestId("addons-install-stems-melband");
+      expect(repair.textContent).toBe("Repair models");
+      expect(repair.disabled).toBe(false);
+      fireEvent.click(downloadAll);
+      await waitFor(() => expect(screen.getByTestId("addons-download-all-status").textContent).toBe("1 installed · 0 failed"));
+      expect(mocks.install.mock.calls).toEqual([["stems-melband"]]);
+      expect(changed).toHaveBeenCalledOnce();
+      expect(changed.mock.calls[0][0].detail).toEqual({ repairedExtraId: "stems-melband" });
+    } finally {
+      window.removeEventListener("aimc-sidecar-extras-changed", changed);
+    }
+  });
+
   it("continues after returned errors and thrown errors, preserves details, and retries only missing plugins", async () => {
     mocks.installed = new Set(Object.keys(SIDECAR_EXTRA_NPM).filter((id) => !["stems", "generate", "ffmpeg"].includes(id)));
     mocks.install.mockImplementationOnce(async () => ({ ok: false, error: "Download interrupted" }))

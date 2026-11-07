@@ -746,7 +746,10 @@ pub fn install_extra_into_user_venv(app: &AppHandle, extra_id: &str) -> Result<S
         let capability = match spec { "classify" => "genre", "vocal" => "vocal_ml", "vocal-rvc" => "rvc", other => other };
         if extra_probe_module(spec).is_some() {
             let import_check = format!("from ai_sidecar.install_validation import verify_extra; verify_extra({spec:?})");
-            let code = format!("{import_check}; from ai_sidecar.model_readiness import readiness; import sys; sys.exit(0 if readiness({capability:?})['offlineReady'] else 1)");
+            let model_check = if spec == "stems-melband" {
+                "from ai_sidecar.stems_melband import melband_models_verified; models_verified = melband_models_verified()"
+            } else { "models_verified = True" };
+            let code = format!("{import_check}; {model_check}; from ai_sidecar.model_readiness import readiness; import sys; state = readiness({capability:?}); sys.exit(0 if state['offlineReady'] and models_verified else 1)");
             let mut check = Command::new(&py);
             check.args(["-c", &code]).current_dir(&root);
             apply_runtime_cache_env(&mut check, &root);
@@ -761,8 +764,11 @@ pub fn install_extra_into_user_venv(app: &AppHandle, extra_id: &str) -> Result<S
     // A failed model download must not upgrade the shared ML environment again.
     // Verify imports and missing model state before choosing this repair path.
     let model_capability = match spec { "classify" => "genre", other => other };
-    let repair_models_only = if matches!(spec, "generate" | "stems" | "classify") {
-        let code = format!("from ai_sidecar.install_validation import verify_extra; verify_extra({spec:?}); from ai_sidecar.model_readiness import readiness; import sys; sys.exit(0 if not readiness({model_capability:?})['offlineReady'] else 1)");
+    let repair_models_only = if matches!(spec, "generate" | "stems" | "stems-melband" | "classify") {
+        let model_check = if spec == "stems-melband" {
+            "from ai_sidecar.stems_melband import melband_models_verified; models_verified = melband_models_verified()"
+        } else { "models_verified = True" };
+        let code = format!("from ai_sidecar.install_validation import verify_extra; verify_extra({spec:?}); {model_check}; from ai_sidecar.model_readiness import readiness; import sys; state = readiness({model_capability:?}); sys.exit(0 if not state['offlineReady'] or not models_verified else 1)");
         let mut check = Command::new(&py);
         check.args(["-c", &code]).current_dir(&root);
         apply_runtime_cache_env(&mut check, &root);
@@ -803,9 +809,9 @@ pub fn install_extra_into_user_venv(app: &AppHandle, extra_id: &str) -> Result<S
         return Err(format!("{spec} engine verification failed: {}", String::from_utf8_lossy(&result.stderr)));
     }
     if spec == "stems-melband" {
-        emit_install_progress(app, extra_id, "log", Some("Preparing verified clean vocal model for offline use (~913 MB)"), None);
+        emit_install_progress(app, extra_id, "log", Some("Preparing clean and standard vocal models for offline use (~1.83 GB total; verified cached files are reused)"), None);
         let mut cmd = Command::new(&py);
-        cmd.args(["-m", "ai_sidecar.stems_melband", "--download-clean-model"])
+        cmd.args(["-m", "ai_sidecar.stems_melband", "--download-models"])
             .env("PYTHONUNBUFFERED", "1")
             .current_dir(&root);
         apply_runtime_cache_env(&mut cmd, &root);
@@ -814,7 +820,7 @@ pub fn install_extra_into_user_venv(app: &AppHandle, extra_id: &str) -> Result<S
             emit_install_progress(app, extra_id, "log", Some(line), None);
         })?;
         if !output.status.success() {
-            return Err(format!("Clean vocal model setup failed: {}", String::from_utf8_lossy(&output.stderr)));
+            return Err(format!("Vocal separation model setup failed: {}", String::from_utf8_lossy(&output.stderr)));
         }
         out.push_str(&String::from_utf8_lossy(&output.stdout));
     }

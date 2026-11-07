@@ -107,6 +107,12 @@ export const AudioTrackEditor = memo(function AudioTrackEditor({
   sidecarAcestepAvailable = false,
   sidecarStemsMelbandAvailable = false,
   melbandModels,
+  demucsReady = false,
+  stemsEngineChecked = true,
+  onStartStems,
+  onInstallStems,
+  stemInstallBusy = false,
+  stemSetupBlocked = false,
   onTransformVocals,
   vocalTransformBusy = false,
   sidecarVocalTransformAvailable = false,
@@ -123,6 +129,7 @@ export const AudioTrackEditor = memo(function AudioTrackEditor({
   const cleanReady = sidecarStemsMelbandAvailable && (melbandModels?.["melband-clean"] ?? true);
   const standardReady = sidecarStemsMelbandAvailable && (melbandModels?.melband ?? true);
   const stemsModel = stemsModelChoice ?? (cleanReady ? "melband-clean" : standardReady ? "melband" : "htdemucs");
+  const stemsModelReady = stemsModel === "melband-clean" ? cleanReady : stemsModel === "melband" ? standardReady : demucsReady;
   const [exportFormat, setExportFormat] = useState("wav");
   const [highlightPreset, setHighlightPreset] = useState("streaming");
   const [waveSurferPrototype, setWaveSurferPrototype] = useState(ENABLE_WAVESURFER_DEFAULT);
@@ -653,17 +660,17 @@ export const AudioTrackEditor = memo(function AudioTrackEditor({
             <select
               aria-label="Stem separation model"
               value={stemsModel}
-              disabled={stemSeparationBusy || exportBusy}
+              disabled={stemSeparationBusy || exportBusy || stemInstallBusy}
               onChange={(e) => setStemsModel(e.target.value)}
               className="w-full rounded-xl border border-white/10 bg-black/40 px-2.5 py-2 text-xs text-white outline-none focus:border-fuchsia-400/50 disabled:opacity-50"
             >
-              <option value="melband-clean" disabled={!cleanReady}>
-                Clean vocals (FT2 Bleedless — recommended)
+              <option value="melband-clean">
+                Clean vocals (FT2 Bleedless — recommended){cleanReady ? "" : " — setup required"}
               </option>
-              <option value="melband" disabled={!standardReady}>
-                Mel-Band (standard vocals){standardReady ? "" : " — unavailable"}
+              <option value="melband">
+                Mel-Band (standard vocals){standardReady ? "" : " — setup required"}
               </option>
-              <option value="htdemucs">Demucs (4 stems)</option>
+              <option value="htdemucs">Demucs (4 stems){demucsReady ? "" : " — setup required"}</option>
             </select>
           </label>
           <button
@@ -671,16 +678,25 @@ export const AudioTrackEditor = memo(function AudioTrackEditor({
             disabled={
               stemSeparationBusy ||
               exportBusy ||
-              (stemsModel === "melband-clean" && !cleanReady) ||
-              (stemsModel === "melband" && !standardReady)
+              stemInstallBusy ||
+              (!stemsModelReady && stemSetupBlocked) ||
+              (!stemsEngineChecked ? !onStartStems : !stemsModelReady && !onInstallStems)
             }
             onClick={(e) => {
               e.preventDefault();
-              onSeparateStems(stemsModel);
+              if (!stemsEngineChecked) void onStartStems();
+              else if (stemsModelReady) onSeparateStems(stemsModel);
+              else void onInstallStems(stemsModel === "htdemucs" ? "stems" : "stems-melband");
             }}
             className="w-full rounded-xl border border-fuchsia-400/35 bg-fuchsia-500/20 py-2 text-xs font-bold text-fuchsia-50 hover:bg-fuchsia-500/30 disabled:opacity-50"
           >
-            {stemSeparationBusy
+            {stemInstallBusy
+              ? "Checking stem models…"
+              : !stemsEngineChecked
+              ? "Start local engines"
+              : !stemsModelReady
+              ? stemsModel === "htdemucs" ? "Set up Demucs" : "Set up Mel-Band models"
+              : stemSeparationBusy
               ? "Separating stems…"
               : stemsModel === "melband-clean"
                 ? "Separate clean vocals"
@@ -688,6 +704,11 @@ export const AudioTrackEditor = memo(function AudioTrackEditor({
                 ? "Separate stems (Mel-Band)"
                 : "Separate stems (Demucs)"}
           </button>
+          {stemsEngineChecked && !stemsModelReady ? (
+            <p className="text-[10px] leading-relaxed text-amber-100/75">
+              This model needs setup in Plugins before use. Mel-Band setup downloads both vocal models for offline separation.
+            </p>
+          ) : null}
           {stemSeparationStems?.length ? (
             <div className="flex flex-wrap gap-2">
               {stemSeparationStems.map((stem) => (

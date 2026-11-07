@@ -28,8 +28,8 @@ export const STARTUP_INSTALL_SPECS = {
   },
   "stems-melband": {
     title: "Mel-Band RoFormer stems",
-    estimatedBytes: 1.2 * GB,
-    typicalMs: 480_000,
+    estimatedBytes: 2.2 * GB,
+    typicalMs: 720_000,
   },
   generate: {
     title: "MusicGen preview",

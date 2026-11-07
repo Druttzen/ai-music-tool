@@ -2,7 +2,7 @@
 
 Uses `melband-roformer-infer` 0.1.x. Clean mode uses verified Kim FT2 Bleedless;
 standard mode uses Kim vocals. Produces vocals + instrumental (mixture − vocals).
-Provision the dependencies and clean checkpoint before offline use:
+Provision the dependencies and both advertised checkpoints before offline use:
 
     npm run sidecar:stems-melband
 
@@ -27,6 +27,27 @@ _CLEAN_HASHES = {
     "kimmel_unwa_ft2_bleedless.ckpt": "3c450bd66a98b49dd03231fc5ebb84121eef8418236b179423c2b171d62b04d9",
     "config_kimmel_unwa_ft.yaml": "0942cb7da8e86ac1be840cc7b9647831c11ffe00327a0b239df256031e6c8355",
 }
+_STANDARD_HASHES = {
+    "MelBandRoformer.ckpt": "87201f4d31afb5bc79993230fc49446918425574db48c01c405e44f365c7559e",
+    "config_vocals_mel_band_roformer.yaml": "5e380dfa5d5757ac4c2b7f6ef607b93d5058ecff805e7b05ed730a47b90d103c",
+}
+# Creator checkpoints and the inference package's matching config, pinned to
+# immutable revisions. Hashes are checked again before replacing cached files.
+_CLEAN_ASSET_BASE = (
+    "https://huggingface.co/pcunwa/Kim-Mel-Band-Roformer-FT/resolve/"
+    "e42d447e5026e85492945b73438b7a98b9314347/"
+)
+_STANDARD_ASSET_URLS = {
+    "MelBandRoformer.ckpt": (
+        "https://huggingface.co/KimberleyJSN/melbandroformer/resolve/"
+        "ac9b0614ab3cd7f77219e18ba494dfd93956c348/MelBandRoformer.ckpt"
+    ),
+    "config_vocals_mel_band_roformer.yaml": (
+        "https://raw.githubusercontent.com/openmirlab/melband-roformer-infer/"
+        "55e4217935da91aee0f2f7ac44cbad512a3485ac/"
+        "src/mel_band_roformer/configs/config_vocals_mel_band_roformer.yaml"
+    ),
+}
 _MODEL_CACHE: dict[str, Any] = {}
 
 
@@ -40,14 +61,21 @@ def _sha256(path) -> str:
     return digest.hexdigest()
 
 
-def _download_clean_assets(base):
-    """Explicit setup only: download creator files atomically and verify both hashes."""
+def _model_hashes(model_id: str):
+    return _CLEAN_HASHES if model_id == _CLEAN_MODEL else _STANDARD_HASHES if model_id == _DEFAULT_MODEL else None
+
+
+def _download_model_assets(base, model_id: str):
+    """Explicit setup only: download pinned assets atomically and verify their hashes."""
     import urllib.request
     from pathlib import Path
 
-    target = Path(base) / _CLEAN_MODEL
+    hashes = _model_hashes(model_id)
+    if hashes is None:
+        raise ValueError(f"No pinned separation assets for {model_id}")
+    target = Path(base) / model_id
     target.mkdir(parents=True, exist_ok=True)
-    for filename, expected in _CLEAN_HASHES.items():
+    for filename, expected in hashes.items():
         destination = target / filename
         if destination.is_file():
             if _sha256(destination) == expected:
@@ -56,7 +84,7 @@ def _download_clean_assets(base):
         try:
             with tempfile.NamedTemporaryFile(dir=target, suffix=".download", delete=False) as handle:
                 partial = Path(handle.name)
-                url = f"https://huggingface.co/pcunwa/Kim-Mel-Band-Roformer-FT/resolve/main/{filename}"
+                url = _CLEAN_ASSET_BASE + filename if model_id == _CLEAN_MODEL else _STANDARD_ASSET_URLS[filename]
                 with urllib.request.urlopen(url, timeout=120) as response:
                     shutil.copyfileobj(response, handle)
             if _sha256(partial) != expected:
@@ -65,7 +93,34 @@ def _download_clean_assets(base):
         finally:
             if partial is not None:
                 partial.unlink(missing_ok=True)
-    return tuple(target / name for name in _CLEAN_HASHES)
+    return tuple(target / name for name in hashes)
+
+
+def _download_clean_assets(base):
+    """Compatibility helper for callers provisioning only FT2 Bleedless."""
+    return _download_model_assets(base, _CLEAN_MODEL)
+
+
+def provision_melband_models(*, clean_only: bool = False):
+    models = (_CLEAN_MODEL,) if clean_only else (_CLEAN_MODEL, _DEFAULT_MODEL)
+    for model_id in models:
+        print(f"Preparing offline separation model: {model_id}", flush=True)
+        checkpoint, config = _ensure_model_assets(model_id, download_missing=True)
+        print(f"Verified separation model: {checkpoint}\nConfig: {config}", flush=True)
+
+
+def melband_models_verified() -> bool:
+    """Installation check only: verify both cached models without fetching files.
+
+    Health uses filesystem metadata instead; hashing the checkpoints there would
+    make each health refresh read almost two gigabytes.
+    """
+    try:
+        for model_id in (_CLEAN_MODEL, _DEFAULT_MODEL):
+            _ensure_model_assets(model_id)
+    except (OSError, RuntimeError, ValueError, KeyError):
+        return False
+    return True
 
 
 def melband_available() -> bool:
@@ -93,6 +148,13 @@ def resolve_melband_model_id(model_name: str | None) -> str:
     if not name or name.lower() in {"melband", "melband-roformer", "mel-band"}:
         return os.environ.get("AIMC_MELBAND_MODEL", "").strip() or _DEFAULT_MODEL
     return name
+
+
+def preferred_melband_model_name() -> str:
+    """Use the cached alternative when only one advertised model is installed."""
+    from .model_readiness import melband_models_cached
+    models = melband_models_cached()
+    return "melband" if models.get("melband") and not models.get("melband-clean") else "melband-clean"
 
 
 def _select_torch_device(preferred: str) -> str:
@@ -136,8 +198,10 @@ def _ensure_model_assets(model_id: str, *, download_missing: bool = False):
         from mel_band_roformer.download import models_search_dirs
 
         entry = MODEL_REGISTRY.get(model_id)
-        if download_missing and model_id == _CLEAN_MODEL:
-            return _download_clean_assets(models_search_dirs()[0])
+        if entry is None:
+            raise ValueError(f"Unknown separation model: {model_id}")
+        if download_missing and _model_hashes(model_id) is not None:
+            return _download_model_assets(models_search_dirs()[0], model_id)
         if not download_missing:
             for base in models_search_dirs():
                 checkpoint, config = base / entry.slug / entry.checkpoint, base / entry.slug / entry.config
@@ -152,8 +216,9 @@ def _ensure_model_assets(model_id: str, *, download_missing: bool = False):
         else:
             paths = ensure_model_assets(model_id)
         from mel_band_roformer.download import _expected_checksum
+        hashes = _model_hashes(model_id)
         for path in paths:
-            expected = _CLEAN_HASHES.get(path.name) if model_id == _CLEAN_MODEL else _expected_checksum(path.name)[0]
+            expected = hashes.get(path.name) if hashes is not None else _expected_checksum(path.name)[0]
             if expected:
                 if _sha256(path) != expected:
                     raise RuntimeError(f"Separation model integrity check failed: {path.name}. Reinstall this model.")
@@ -305,8 +370,9 @@ def run_melband_separate(ctx: JobContext) -> dict[str, Any]:
 if __name__ == "__main__":
     import argparse
 
-    parser = argparse.ArgumentParser(description="Provision the verified clean vocal separation model")
-    parser.add_argument("--download-clean-model", action="store_true", required=True)
-    parser.parse_args()
-    checkpoint, config = _ensure_model_assets(_CLEAN_MODEL, download_missing=True)
-    print(f"Verified clean vocal model: {checkpoint}\nConfig: {config}")
+    parser = argparse.ArgumentParser(description="Provision verified vocal separation models")
+    downloads = parser.add_mutually_exclusive_group(required=True)
+    downloads.add_argument("--download-models", action="store_true", help="Install both clean and standard vocal models")
+    downloads.add_argument("--download-clean-model", action="store_true", help="Install only the clean vocal model (legacy option)")
+    args = parser.parse_args()
+    provision_melband_models(clean_only=args.download_clean_model)

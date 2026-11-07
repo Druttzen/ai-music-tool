@@ -122,7 +122,11 @@ def test_complete_pipeline_is_ready_and_empty_weights_require_repair(tmp_path):
     assert not hf_model_cached(str(tmp_path))
 
 
-def test_clean_only_melband_cache_does_not_offer_standard_model(tmp_path, monkeypatch):
+@pytest.mark.parametrize("model_name,slug,filename,size", [
+    ("melband-clean", "melband-roformer-kimmel-ft2-bleedless", "clean.ckpt", 913101368),
+    ("melband", "melband-roformer-kim-vocals", "standard.ckpt", 913106900),
+])
+def test_partial_melband_cache_only_offers_cached_model(tmp_path, monkeypatch, model_name, slug, filename, size):
     import importlib.machinery
     import os
     from pathlib import Path
@@ -137,21 +141,26 @@ def test_clean_only_melband_cache_does_not_offer_standard_model(tmp_path, monkey
     fake.__spec__ = importlib.machinery.ModuleSpec(fake.__name__, None, origin=str(package / "__init__.py"))
     monkeypatch.setitem(sys.modules, fake.__name__, fake)
     cache = tmp_path / "models"
-    clean = cache / "melband-roformer-kimmel-ft2-bleedless"
-    clean.mkdir(parents=True)
-    (clean / "clean.ckpt").write_bytes(b"weight placeholder")
-    (clean / "clean.yaml").write_text("config")
+    model = cache / slug
+    model.mkdir(parents=True)
+    (model / filename).write_bytes(b"weight placeholder")
+    (model / filename.replace(".ckpt", ".yaml")).write_text("config")
     monkeypatch.setenv("MELBAND_ROFORMER_MODELS_PATH", str(cache))
     original_stat = Path.stat
     def stat(path, *args, **kwargs):
         original = original_stat(path, *args, **kwargs)
-        if path == clean / "clean.ckpt":
+        if path == model / filename:
             fields = list(original)
-            fields[6] = 913101368
+            fields[6] = size
             return os.stat_result(fields)
         return original
     monkeypatch.setattr(Path, "stat", stat)
-    assert melband_models_cached() == {"melband-clean": True, "melband": False}
+    expected = {name: name == model_name for name in ("melband-clean", "melband")}
+    assert melband_models_cached() == expected
+    state = readiness("stems-melband")
+    assert state["runtimeReady"]
+    assert state["offlineReady"]
+    assert state["models"] == expected
 
 
 def test_rvc_packages_without_model_are_not_ready(tmp_path, monkeypatch):

@@ -65,7 +65,7 @@ export function resolveLocalCoverRemixEngine(mode, health) {
     }
     return {
       engine: null,
-      reason: "Remix needs Demucs or Mel-Band — npm run sidecar:stems / sidecar:stems-melband",
+      reason: "Set up Demucs or Mel-Band in Plugins to enable remix",
     };
   }
   if (health?.acestep_available) {

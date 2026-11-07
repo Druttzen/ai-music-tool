@@ -50,6 +50,11 @@ import { beginSidecarInstallBatch } from "../lib/sidecar-install-activity";
 import { SidecarModelAccess } from "./sidecar-model-access";
 import { describeSidecarInstallFailure } from "../lib/sidecar-install-failure";
 
+function needsMelbandModels(row) {
+  return normalizeSidecarExtraId(row.extraId || row.id) === "stems-melband" &&
+    ["melband-clean", "melband"].some((name) => row.models?.[name] === false);
+}
+
 /** @param {"ok"|"info"|"warn"|"muted"|"bad"} tone */
 function statusChipClass(tone) {
   switch (tone) {
@@ -68,7 +73,8 @@ function statusChipClass(tone) {
 
 export function AddonsPanel() {
   const { setStatusWithTime, refreshSidecarCapabilities } = useProjectWorkspaceActions();
-  const { sidecarAiStatus } = useProjectWorkspaceAnalyzerState();
+  const { sidecarAiStatus, stemSeparationBusy, generateMusicBusy, generateSongBusy, vocalTransformBusy, localCoverRemixBusy } = useProjectWorkspaceAnalyzerState();
+  const audioEngineBusy = Boolean(stemSeparationBusy || generateMusicBusy || generateSongBusy || vocalTransformBusy || localCoverRemixBusy);
   const desktop = useDesktopHost();
 
   const [capabilityRows, setCapabilityRows] = useState(() => listStudioPluginCatalog(null));
@@ -187,6 +193,10 @@ export function AddonsPanel() {
 
   const onInstallExtra = useCallback(
     async (extraId, { batch = false } = {}) => {
+      if (audioEngineBusy) {
+        setStatusWithTime("Wait for the current audio job to finish before setting up models.", "info");
+        return false;
+      }
       if (downloadingAll.current && !batch) return false;
       let id = normalizeSidecarExtraId(extraId);
       // Stem-backed catalog rows are not their own pip extras.
@@ -225,6 +235,9 @@ export function AddonsPanel() {
         if (result?.ok) confirmSidecarExtraInstalled(id, await fetchSidecarHealthAfterExtraInstall());
         await refreshExtras();
         await refreshInstallEnv();
+        if (result?.ok && tone !== "error") {
+          window.dispatchEvent(new CustomEvent(SIDECAR_EXTRAS_CHANGED_EVENT, { detail: { repairedExtraId: id } }));
+        }
         return result?.ok === true && tone !== "error";
       } catch (error) {
         reportSidecarExtraInstallIfFailed(`addons.install:${id}`, null, error);
@@ -240,7 +253,7 @@ export function AddonsPanel() {
         setInstallProgress(null);
       }
     },
-    [desktop, installEnv, refreshExtras, refreshInstallEnv, refreshSidecarCapabilities, setStatusWithTime],
+    [audioEngineBusy, desktop, installEnv, refreshExtras, refreshInstallEnv, refreshSidecarCapabilities, setStatusWithTime],
   );
 
   const missingExtras = capabilityRows.filter((row) => {
@@ -250,7 +263,7 @@ export function AddonsPanel() {
     // plugin's downloadable models are still missing. Custom RVC/DiffSinger
     // voices have no downloadable model list and need separate configuration.
     const needsModels = row.runtimeReady === false && Object.keys(row.models || {}).length > 0;
-    return needsModels || (!sidecarExtraRowIsInstalled(installedExtras, row) &&
+    return needsModels || needsMelbandModels(row) || (!sidecarExtraRowIsInstalled(installedExtras, row) &&
       !(row.enabled !== false && (row.available || row.dependenciesInstalled)));
   });
 
@@ -311,6 +324,7 @@ export function AddonsPanel() {
           await refreshSidecarCapabilities();
           await refreshExtras();
           await refreshInstallEnv();
+          window.dispatchEvent(new CustomEvent(SIDECAR_EXTRAS_CHANGED_EVENT, { detail: { removedExtraId: id } }));
         }
       } catch (error) {
         reportSidecarExtraInstallIfFailed(`addons.uninstall:${id}`, null, error);
@@ -325,7 +339,7 @@ export function AddonsPanel() {
     [refreshExtras, refreshInstallEnv, refreshSidecarCapabilities, setStatusWithTime],
   );
 
-  const busy = busyKey !== null || downloadAllProgress?.running === true;
+  const busy = busyKey !== null || downloadAllProgress?.running === true || audioEngineBusy;
   const bundledReadonly = installEnv?.mode === "bundled-readonly";
   const userDataBootstrap = installEnv?.mode === "user-data-bootstrap";
   const canPipInstall =
@@ -464,6 +478,7 @@ export function AddonsPanel() {
                 const rowBusy = busyKey === `extra:${id}` || busyKey === `uninstall:${id}`;
                 const err = extraErrors[id];
                 const needsVoiceSetup = sidecarExtraNeedsVoiceSetup(cap);
+                const missingStemModels = needsMelbandModels(cap);
                 const canUninstall = isSidecarExtraAllowlisted(id);
                 const pipInstalled = sidecarExtraRowIsInstalled(installedExtras, {
                   ...cap,
@@ -490,6 +505,8 @@ export function AddonsPanel() {
                     ? formatSidecarPluginInstallBusyLabel(rowProgress)
                     : needsVoiceSetup
                       ? "Engine installed"
+                    : missingStemModels
+                      ? "Repair models"
                     : cap.runtimeReady === false && installed
                       ? "Repair setup"
                     : installed
@@ -526,6 +543,11 @@ export function AddonsPanel() {
                             {id === "diffsinger"
                               ? "Engine installed. In Studio’s data folder, add acoustic and vocoder checkpoints plus a compatible variance model under addons/diffsinger/source, set acoustic_exp and variance_exp in addons/diffsinger/voice.json, then restart Studio."
                               : "Engine installed. In Studio’s data folder, set AIMC_RVC_MODEL in sidecar/.env.vocal to your RVC voice checkpoint (.pth), then restart Studio."}
+                          </p>
+                        ) : null}
+                        {missingStemModels ? (
+                          <p className="mt-1 text-[11px] leading-snug text-amber-100/80">
+                            Some vocal models are missing. Repair models prepares both Clean vocals and Mel-Band standard.
                           </p>
                         ) : null}
                         {tasks.length > 0 ? (
@@ -574,7 +596,7 @@ export function AddonsPanel() {
                         <button
                           type="button"
                           data-testid={`addons-install-${id}`}
-                          disabled={busy || !desktop || !canPipInstall || (needsVoiceSetup && !err) || (installed && cap.runtimeReady !== false)}
+                          disabled={busy || !desktop || !canPipInstall || (needsVoiceSetup && !err) || (installed && cap.runtimeReady !== false && !missingStemModels)}
                           title={actionLabel}
                           onClick={() => void onInstallExtra(id)}
                           className="w-full max-w-full truncate rounded-lg border border-cyan-400/40 bg-cyan-500/15 px-2 py-1.5 text-center text-[11px] font-bold text-cyan-50 hover:bg-cyan-500/25 disabled:opacity-50"

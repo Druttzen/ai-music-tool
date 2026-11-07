@@ -1,6 +1,8 @@
-<# Download the verified FT2 Bleedless checkpoint into the app's offline cache. #>
+<# Download verified vocal checkpoints into the app's offline cache. #>
+param([switch]$AllModels)
 $ErrorActionPreference = "Stop"
 . "$PSScriptRoot\lib\sidecar-venv.ps1"
 $ctx = Ensure-SidecarVenv -RepoRoot (Split-Path -Parent $PSScriptRoot)
-& $ctx.Python -m ai_sidecar.stems_melband --download-clean-model
-if ($LASTEXITCODE -ne 0) { throw "Clean vocal model setup failed" }
+$modelOption = if ($AllModels) { "--download-models" } else { "--download-clean-model" }
+& $ctx.Python -m ai_sidecar.stems_melband $modelOption
+if ($LASTEXITCODE -ne 0) { throw "Vocal separation model setup failed" }

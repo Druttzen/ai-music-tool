@@ -55,6 +55,8 @@ curl http://127.0.0.1:8723/health
 
 UI: load a track in **Drag & Drop Analyzers** → **Separate stems (Demucs)** → download individual WAVs.
 
+For vocal/instrumental separation, install `npm run sidecar:stems-melband` (or `bash scripts/install-sidecar-stems-melband.sh`). Setup verifies and caches both FT2 Bleedless (**Clean vocals**) and Kim (**Mel-Band standard**) before offline use. In Studio, missing model choices offer **Set up**; **Start local engines** wakes the managed Sidecar before checking Remix availability. See [Mel-Band setup](../docs/stems-melband.md). Model files stay in Music's own cache; inference never downloads missing Mel-Band files.
+
 ## Optional genre classifier
 
 ```bash

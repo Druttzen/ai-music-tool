@@ -1,8 +1,9 @@
 # AI Music Creator — Prompt Control Room
 
-**Version 0.50.78** — published installers are listed on the [release page](https://github.com/Druttzen/ai-music-tool/releases).
+**Version 0.50.79** — published installers are listed on the [release page](https://github.com/Druttzen/ai-music-tool/releases).
 
 - **Music and audio only:** image generation and Canvas integrations belong to ai-pic-studio. Audio Cover/Remix remains available.
+- **Stem models and Remix startup:** Mel-Band setup prepares both Clean vocals and standard vocals for offline use. The model picker offers setup for missing models. **Start local engines** checks a sleeping Sidecar before Remix reports missing dependencies.
 - **Ready voice defaults:** RVC and DiffSinger provide managed default voice profiles, with integrity checks and separate app-owned runtimes.
 - **Standalone installation on every supported platform:** Windows x64, macOS Apple Silicon/Intel and Linux x64 bundle a private Python 3.12.10. Setup no longer falls back to global Python installations. Native tests exercise two private runtimes and verify that updating and removing one preserves the other.
 
@@ -31,6 +32,8 @@ Use **Plugins → Install/Repair** to install optional engines and prepare their
 Install/Repair prepares audio model files before offline use; health checks never download them. Engine installation and offline model readiness are shown separately. For an audio model that requires Hugging Face access, **Plugins → Model download access** connects a permitted read token from the same account that accepted the model's conditions. Studio keeps those credentials in its own cache.
 
 FLUX text-to-image and image-reference generation have moved to ai-pic-studio. They are no longer Music Studio plugins or sidecar endpoints. Local **Cover / Remix** remains an audio feature for making music from a reference track.
+
+For **Stem separation**, choose **Clean vocals**, **Mel-Band standard**, or **Demucs (4 stems)**. Select a missing model and use its **Set up** button, or use **Plugins → Mel-Band RoFormer → Install/Repair** to prepare both vocal models (about 1.83 GB of model files). Demucs has its own installation. A partial Mel-Band installation can keep using its cached model while setup repairs the missing one. If **Local cover / remix** shows an unchecked engine, use **Start local engines**; a sleeping Sidecar does not mean its dependencies are absent. See the [stem setup guide](docs/stems-melband.md).
 
 ## Historical release highlights
 
