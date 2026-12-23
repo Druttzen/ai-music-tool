@@ -11,7 +11,7 @@ import { LocalGeneratePanel } from "./local-generate-panel";
 
 import { LocalCoverRemixControls } from "./local-cover-remix-controls";
 import { musicGenInstallHint, missingSidecarInstallHints } from "../lib/sidecar-capabilities";
-import { fetchSidecarHealth, resetSidecarHealthCache, waitForSidecar } from "../lib/sidecar-bridge";
+import { fetchSidecarHealth, getManagedSidecarStatus, resetSidecarHealthCache, waitForSidecar } from "../lib/sidecar-bridge";
 import { isTauriApp } from "../lib/dsp-bridge";
 import { SIDECAR_EXTRAS_CHANGED_EVENT } from "../lib/sidecar-startup-install";
 import {
@@ -142,7 +142,8 @@ export const CenterAnalyzersPanel = memo(function CenterAnalyzersPanel() {
     try {
       setStatusWithTime("Starting local audio engines…");
       if (!await waitForSidecar(isTauriApp() ? 120_000 : 60_000)) {
-        throw new Error("Local audio engines could not start. Open Plugins to check Sidecar status.");
+        const status = await getManagedSidecarStatus().catch(() => null);
+        throw new Error(status?.error || "Local audio engines could not start. Open Plugins to check Sidecar status.");
       }
       const health = await refreshSidecarCapabilities();
       if (health && generation === healthRefreshGeneration.current) setSidecarHealth(health);

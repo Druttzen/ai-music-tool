@@ -698,7 +698,8 @@ pub fn uninstall_extra_from_user_venv(
     // All stacks share this Python environment. Uninstalling a package can break
     // base analysis or another addon, so remove activation, not shared libraries.
     let mut verify = Command::new(&py);
-    verify.args(["-c", "import numpy, scipy, librosa, soundfile, av, PIL"]).current_dir(&root);
+    // Pillow belongs to the image stack, not Studio's base audio runtime.
+    verify.args(["-c", "import numpy, scipy, librosa, soundfile, av"]).current_dir(&root);
     apply_runtime_cache_env(&mut verify, &root);
     apply_create_no_window(&mut verify);
     let output = verify.output().map_err(|e| e.to_string())?;

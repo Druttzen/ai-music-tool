@@ -130,9 +130,12 @@ export async function getManagedSidecarStatus(): Promise<SidecarManagedStatus | 
  */
 export async function ensureManagedSidecar(timeoutMs = 30_000): Promise<boolean> {
   if (!isTauriApp()) return false;
+  return (await ensureManagedSidecarStatus(timeoutMs)).ready;
+}
+
+async function ensureManagedSidecarStatus(timeoutMs: number): Promise<SidecarManagedStatus> {
   resetSidecarHealthCache();
-  const status = await tauriInvoke<SidecarManagedStatus>("ensure_sidecar", { timeoutMs });
-  return status.ready;
+  return tauriInvoke<SidecarManagedStatus>("ensure_sidecar", { timeoutMs });
 }
 
 /** Poll /health until available or timeout (one deadline for spawn + HTTP). */
@@ -142,8 +145,12 @@ export async function waitForSidecar(timeoutMs = 45_000): Promise<boolean> {
     resetSidecarHealthCache();
     const deadline = Date.now() + timeoutMs;
     if (isTauriApp()) {
-      const ok = await ensureManagedSidecar(remainingSidecarWaitMs(deadline));
-      if (ok) return true;
+      const status = await ensureManagedSidecarStatus(remainingSidecarWaitMs(deadline));
+      if (status.ready) return true;
+      if (status.error && !status.spawned) {
+        process.finish("error", status.error);
+        return false;
+      }
     }
     while (Date.now() < deadline) {
       if (await isSidecarAvailable()) return true;
@@ -175,8 +182,8 @@ async function requestSidecarHealthJson(): Promise<SidecarHealth | null> {
   }
 }
 
-export async function fetchSidecarHealth(): Promise<SidecarHealth | null> {
-  if (shouldReuseHealthCache(healthCache, Date.now())) {
+export async function fetchSidecarHealth({ fresh = false } = {}): Promise<SidecarHealth | null> {
+  if (!fresh && shouldReuseHealthCache(healthCache, Date.now())) {
     return healthCache!.ok ? (healthCache!.body ?? null) : null;
   }
   const body = await requestSidecarHealthJson();

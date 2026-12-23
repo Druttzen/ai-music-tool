@@ -19,3 +19,15 @@ it("keeps engine startup visible until a real health response arrives", async ()
   await expect(ready).resolves.toBe(true);
   expect(getProcesses().at(-1)).toMatchObject({ state: "done", pct: 100 });
 });
+
+it("reports a terminal desktop startup failure without polling a foreign listener", async () => {
+  const error = "Port 8723 is already in use";
+  const invoke = vi.fn(async () => ({ ready: false, spawned: false, error }));
+  vi.stubGlobal("window", { __TAURI__: { core: { invoke } } });
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  await expect(waitForSidecar(120_000)).resolves.toBe(false);
+  expect(invoke).toHaveBeenCalledOnce();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(getProcesses().at(-1)).toMatchObject({ state: "error", detail: error });
+});
