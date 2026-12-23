@@ -17,6 +17,7 @@ import { SIDECAR_EXTRAS_CHANGED_EVENT } from "../lib/sidecar-startup-install";
 import {
   formatSidecarExtraInstallStatus,
   installSidecarExtra,
+  isSidecarExtraAllowlisted,
   normalizeSidecarExtraId,
   reportSidecarExtraInstallIfFailed,
   sidecarExtraInstallStatusTone,
@@ -130,8 +131,9 @@ export const CenterAnalyzersPanel = memo(function CenterAnalyzersPanel() {
   }, [sidecarAiStatus, sidecarGenerateAvailable, sidecarAcestepAvailable, sidecarStemsMelbandAvailable, sidecarVocalTransformAvailable]);
 
   const musicGenHint = musicGenInstallHint(sidecarHealth);
-  const missingCaps = missingSidecarInstallHints(sidecarHealth);
+  const missingCaps = missingSidecarInstallHints(sidecarHealth).filter((cap) => isSidecarExtraAllowlisted(cap.id));
   const llmStyleReady = isCoProducerLlmReady(coProducerLlmSettings);
+  const desktop = isTauriApp();
   const [extraInstallBusy, setExtraInstallBusy] = useState(/** @type {string|null} */ (null));
   const [engineStartBusy, setEngineStartBusy] = useState(false);
   const rvcAvailable = Boolean(sidecarHealth?.vocal_rvc_available);
@@ -199,7 +201,7 @@ export const CenterAnalyzersPanel = memo(function CenterAnalyzersPanel() {
       <Panel
         title="Drag & Drop Analyzers"
         data-testid="drag-drop-analyzers"
-        hint="Optional Polish-step tools — track report with waveform, Preview monitor, EBU R128 LUFS/dBTP, studio export (WAV16/24/32 · FLAC · MP3 · AAC/M4A; Streaming −14 LUFS), merge into Suno v6 Style, Goal, and Notes. Image/audio DNA builds paste-ready Style tags (genre → mood → sounds → production)."
+        hint="Optional Polish-step tools — track report with waveform, Preview monitor, EBU R128 LUFS/dBTP, studio export (WAV16/24/32 · FLAC · MP3 · AAC/M4A; Streaming −14 LUFS), merge into Suno v6 Style, Goal, and Notes. Audio DNA builds paste-ready Style tags (genre → mood → sounds → production)."
       >
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <span
@@ -286,18 +288,24 @@ export const CenterAnalyzersPanel = memo(function CenterAnalyzersPanel() {
                     {" — "}
                     <code className="text-cyan-100/80">{cap.install_hint}</code>
                   </span>
-                  <button
+                  {desktop ? <button
                     type="button"
                     disabled={extraInstallBusy !== null || audioEngineBusy}
                     onClick={() => void onInstallMissingExtra(id)}
                     className="rounded-md border border-cyan-400/35 bg-cyan-500/15 px-2 py-0.5 font-sans text-[10px] font-bold text-cyan-50 hover:bg-cyan-500/25 disabled:opacity-50"
                   >
                     {extraInstallBusy === id ? "…" : "Install"}
-                  </button>
+                  </button> : (
+                    <a href={`#studio-plugin-${id}`} className="font-sans font-bold text-cyan-100 underline">
+                      View {cap.title} in Plugins
+                    </a>
+                  )}
                 </li>
               );
             })}
-            <li className="font-sans text-white/35">Also under Addons (left sidebar).</li>
+            <li className="font-sans text-white/50">
+              {desktop ? "Also under Plugins (left sidebar)." : "To install plugins, open the Studio desktop app."}
+            </li>
           </ul>
         ) : null}
         <div

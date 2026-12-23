@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { dismissSplash } from "./helpers";
+import { analyzerPanel, dismissSplash } from "./helpers";
 
 test("the web catalog links vocal features to the installable engines", async ({ page }) => {
   await dismissSplash(page);
@@ -21,4 +21,26 @@ test("the web catalog lists MusicGen models without enabling installation", asyn
   await expect(musicGen.getByText("Open Studio desktop to download models.")).toBeVisible();
   await expect(musicGen.getByLabel("MusicGen preset").locator("option")).toHaveCount(6);
   await expect(musicGen.getByRole("button", { name: "Download model" })).toBeDisabled();
+});
+
+test("the web analyzer links to plugin setup without offering an install", async ({ page }) => {
+  await page.route("**/health", (route) => route.fulfill({
+    json: {
+      status: "ok",
+      version: "test",
+      capabilities: [{
+        id: "stems-melband",
+        title: "Mel-Band RoFormer stems",
+        available: false,
+        install_hint: "npm run sidecar:stems-melband",
+      }],
+    },
+  }));
+  await dismissSplash(page);
+  const analyzer = analyzerPanel(page);
+  await expect(analyzer.getByRole("button", { name: "Install", exact: true })).toHaveCount(0);
+  const link = analyzer.getByRole("link", { name: "View Mel-Band RoFormer stems in Plugins" });
+  await link.click();
+  await expect(page).toHaveURL(/#studio-plugin-stems-melband$/);
+  await expect(page.getByTestId("addons-cap-stems-melband")).toBeInViewport();
 });
