@@ -397,12 +397,6 @@ export function AddonsPanel() {
         className="max-w-full"
       >
         {desktop ? <SidecarModelAccess required={modelSetup?.needsAccess || Object.values(extraErrors).some((error) => describeSidecarInstallFailure(error).kind === "model-access")} /> : null}
-        {desktop ? null : (
-          <p className="mb-3 break-words rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-50/90">
-            Internal plugins require the Studio desktop app.
-          </p>
-        )}
-
         <div
           data-testid="addons-status-strip"
           className="mb-3 min-w-0 space-y-2 overflow-hidden rounded-xl border border-white/10 bg-black/25 px-3 py-2"
