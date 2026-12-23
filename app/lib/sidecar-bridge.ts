@@ -53,6 +53,7 @@ export const HEALTH_OK_TTL_MS = 15_000;
 export const HEALTH_FAIL_TTL_MS = 500;
 
 let healthCache: { ok: boolean; at: number; body?: SidecarHealth } | null = null;
+let healthRequestGeneration = 0;
 
 /** @internal Test helper — whether a cached health result should be reused. */
 export function shouldReuseHealthCache(
@@ -84,6 +85,7 @@ function sidecarBaseUrl(): string {
 
 /** Clear cached health (e.g. after starting the sidecar). */
 export function resetSidecarHealthCache(): void {
+  healthRequestGeneration += 1;
   healthCache = null;
   cachedSidecarAuthToken = undefined;
 }
@@ -130,9 +132,12 @@ export async function getManagedSidecarStatus(): Promise<SidecarManagedStatus | 
  */
 export async function ensureManagedSidecar(timeoutMs = 30_000): Promise<boolean> {
   if (!isTauriApp()) return false;
+  return (await ensureManagedSidecarStatus(timeoutMs)).ready;
+}
+
+async function ensureManagedSidecarStatus(timeoutMs: number): Promise<SidecarManagedStatus> {
   resetSidecarHealthCache();
-  const status = await tauriInvoke<SidecarManagedStatus>("ensure_sidecar", { timeoutMs });
-  return status.ready;
+  return tauriInvoke<SidecarManagedStatus>("ensure_sidecar", { timeoutMs });
 }
 
 /** Poll /health until available or timeout (one deadline for spawn + HTTP). */
@@ -142,8 +147,12 @@ export async function waitForSidecar(timeoutMs = 45_000): Promise<boolean> {
     resetSidecarHealthCache();
     const deadline = Date.now() + timeoutMs;
     if (isTauriApp()) {
-      const ok = await ensureManagedSidecar(remainingSidecarWaitMs(deadline));
-      if (ok) return true;
+      const status = await ensureManagedSidecarStatus(remainingSidecarWaitMs(deadline));
+      if (status.ready) return true;
+      if (status.error && !status.spawned) {
+        process.finish("error", status.error);
+        return false;
+      }
     }
     while (Date.now() < deadline) {
       if (await isSidecarAvailable()) return true;
@@ -175,25 +184,21 @@ async function requestSidecarHealthJson(): Promise<SidecarHealth | null> {
   }
 }
 
-export async function fetchSidecarHealth(): Promise<SidecarHealth | null> {
-  if (shouldReuseHealthCache(healthCache, Date.now())) {
+export async function fetchSidecarHealth({ fresh = false } = {}): Promise<SidecarHealth | null> {
+  if (!fresh && shouldReuseHealthCache(healthCache, Date.now())) {
     return healthCache!.ok ? (healthCache!.body ?? null) : null;
   }
+  const generation = ++healthRequestGeneration;
   const body = await requestSidecarHealthJson();
-  if (!body) {
-    healthCache = { ok: false, at: Date.now() };
-    return null;
-  }
-  const usable = sidecarHttpHealthIsUsable({
+  const usable = body && sidecarHttpHealthIsUsable({
     isTauri: isTauriApp(),
     owned: body.owned,
-  });
-  if (!usable) {
-    healthCache = { ok: false, at: Date.now() };
-    return null;
+  }) ? body : null;
+  // A refresh or reset can supersede an earlier request while its HTTP call is pending.
+  if (generation === healthRequestGeneration) {
+    healthCache = usable ? { ok: true, at: Date.now(), body: usable } : { ok: false, at: Date.now() };
   }
-  healthCache = { ok: true, at: Date.now(), body };
-  return body;
+  return usable;
 }
 
 /**

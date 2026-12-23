@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { dismissSplash, expectToast } from "./helpers.js";
+import { dismissSplash, expectToast, saveLoadPanel } from "./helpers.js";
 
 test.describe("Button feedback toasts", () => {
   test("Save Progress shows animated confirmation", async ({ page }) => {
@@ -13,6 +13,19 @@ test.describe("Button feedback toasts", () => {
     await dismissSplash(page);
     await page.getByRole("button", { name: "Export Bundle" }).click();
     await expectToast(page, /Exported project bundle/i);
+  });
+
+  test("Import Bundle explains malformed JSON without showing a success toast", async ({ page }) => {
+    await dismissSplash(page);
+    await saveLoadPanel(page).locator('input[type="file"][accept="application/json"]').setInputFiles({
+      name: "broken.json",
+      mimeType: "application/json",
+      buffer: Buffer.from('{"project":'),
+    });
+    const toast = page.getByTestId("action-toast");
+    await expect(toast).toHaveAttribute("data-toast-type", "error");
+    await expect(toast).toContainText("the file is not valid JSON");
+    await expect(toast.locator(".action-toast-icon")).toHaveText("×");
   });
 
   test("Pro Mode toggle shows confirmation", async ({ page }) => {

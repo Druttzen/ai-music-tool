@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { analyzerPanel, dismissSplash, selectSunoEngine } from "./helpers.js";
 
 async function mockCancellableSidecarJob(page, { endpoint, jobId }) {
-  let cancellationRequested = false;
+  let jobStatus = "running";
   let cancelRequestCount = 0;
 
   await page.route("http://127.0.0.1:8723/**", async (route) => {
@@ -32,12 +32,12 @@ async function mockCancellableSidecarJob(page, { endpoint, jobId }) {
     }
 
     if (url.pathname === `/jobs/${jobId}/cancel` && request.method() === "POST") {
-      cancellationRequested = true;
+      jobStatus = "cancellation_requested";
       cancelRequestCount += 1;
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify({ job_id: jobId, status: "cancelled" }),
+        body: JSON.stringify({ job_id: jobId, status: jobStatus }),
       });
       return;
     }
@@ -48,9 +48,9 @@ async function mockCancellableSidecarJob(page, { endpoint, jobId }) {
         contentType: "application/json",
         body: JSON.stringify({
           job_id: jobId,
-          status: cancellationRequested ? "cancelled" : "running",
+          status: jobStatus,
           progress: 0.1,
-          message: cancellationRequested ? "cancelled" : "generating",
+          message: jobStatus === "running" ? "generating" : jobStatus,
         }),
       });
       return;
@@ -61,6 +61,7 @@ async function mockCancellableSidecarJob(page, { endpoint, jobId }) {
 
   return {
     cancelRequestCount: () => cancelRequestCount,
+    finishCancellation: () => { jobStatus = "cancelled"; },
   };
 }
 
@@ -87,6 +88,8 @@ test.describe("MusicGen cancellation e2e", () => {
     await expect(panel.getByRole("status")).toContainText(
       "Cancellation requested. Current inference may finish safely before it stops.",
     );
+    await expect.poll(sidecar.cancelRequestCount).toBe(1);
+    sidecar.finishCancellation();
     await expect(page.getByTestId("action-toast")).toContainText("MusicGen generation cancelled", {
       timeout: 10_000,
     });
@@ -118,6 +121,8 @@ test.describe("MusicGen cancellation e2e", () => {
     await expect(panel.getByRole("status")).toContainText(
       "Cancellation requested. Current inference may finish safely before it stops.",
     );
+    await expect.poll(sidecar.cancelRequestCount).toBe(1);
+    sidecar.finishCancellation();
     await expect(page.getByTestId("action-toast")).toContainText("ACE-Step generation cancelled", {
       timeout: 10_000,
     });

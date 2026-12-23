@@ -8,7 +8,10 @@ const mocks = vi.hoisted(() => ({
   env: { mode: "writable", writable: true },
   installed: new Set(),
   health: null,
+  nativeStatus: null,
   install: vi.fn(),
+  prepareModel: vi.fn(),
+  fetchHealth: vi.fn(),
   status: vi.fn(),
   refresh: vi.fn(),
 }));
@@ -27,13 +30,15 @@ vi.mock("../app/lib/desktop-addon-host", () => ({
   isDesktopAddonHost: () => mocks.desktop,
 }));
 vi.mock("../app/lib/sidecar-bridge", () => ({
-  fetchSidecarHealth: async () => mocks.health,
+  fetchSidecarHealth: (...args) => mocks.fetchHealth(...args),
+  getManagedSidecarStatus: async () => mocks.nativeStatus,
   fetchSidecarHealthInventory: async () => mocks.health,
   resetSidecarHealthCache: vi.fn(),
 }));
 vi.mock("../app/lib/sidecar-extra-install-client", async (original) => ({
   ...await original(),
   installSidecarExtra: (...args) => mocks.install(...args),
+  prepareMusicGenModel: (...args) => mocks.prepareModel(...args),
   listInstalledSidecarExtras: async () => [...mocks.installed],
   probeSidecarExtraInstallEnv: async () => mocks.env,
   subscribeSidecarExtraInstallProgress: () => () => {},
@@ -48,6 +53,8 @@ beforeEach(() => {
   mocks.desktop = true;
   mocks.env = { mode: "writable", writable: true };
   mocks.health = null;
+  mocks.nativeStatus = null;
+  mocks.fetchHealth.mockImplementation(async () => mocks.health);
   mocks.installed = new Set();
   mocks.install.mockImplementation(async (id) => {
     mocks.installed.add(id);
@@ -155,6 +162,71 @@ describe("Sidecar Download all", () => {
     } finally {
       window.removeEventListener("aimc-sidecar-extras-changed", changed);
     }
+  });
+
+  it("uses the same repair eligibility for individual and bulk setup", async () => {
+    mocks.installed = new Set(Object.keys(SIDECAR_EXTRA_NPM));
+    mocks.health = { capabilities: [
+      { id: "acestep", available: true, dependenciesInstalled: true, runtimeReady: false, models: {} },
+      { id: "vocal_ml", install_hint: "npm run sidecar:vocal", available: false, dependenciesInstalled: true, enabled: false, runtimeReady: false },
+    ] };
+    const downloadAll = await ready();
+    expect(screen.getByTestId("addons-install-acestep").textContent).toBe("Repair setup");
+    expect(screen.getByTestId("addons-install-vocal").disabled).toBe(false);
+    fireEvent.click(downloadAll);
+    await waitFor(() => expect(mocks.install).toHaveBeenCalledTimes(2));
+    expect(mocks.install.mock.calls).toEqual([["acestep"], ["vocal"]]);
+    await waitFor(() => expect(screen.getByTestId("addons-download-all-status").textContent).toBe("2 installed · 0 failed"));
+  });
+
+  it("links derived features to their real plugins and refreshes the health cache on demand", async () => {
+    await ready();
+    const dependency = screen.getByRole("link", { name: "Mel-Band RoFormer stems" });
+    expect(dependency.getAttribute("href")).toBe("#studio-plugin-stems-melband");
+    expect(document.getElementById("studio-plugin-stems-melband")).toBe(screen.getByTestId("addons-cap-stems-melband"));
+    expect(screen.queryByTestId("addons-install-vocal-transform")).toBeNull();
+    expect(screen.queryByTestId("addons-install-vocal_synth")).toBeNull();
+    expect(screen.getByTestId("addons-sidecar-capabilities").textContent).toBe("0/12 ready");
+    fireEvent.click(screen.getByTestId("addons-refresh-status"));
+    await waitFor(() => expect(mocks.fetchHealth).toHaveBeenCalledWith({ fresh: true }));
+  });
+
+  it("does not mark tracked plugins missing when the desktop engine cannot start", async () => {
+    mocks.installed.add("vocal");
+    mocks.nativeStatus = { error: "Port 8723 is already in use" };
+    await ready();
+    expect(screen.getByTestId("addons-cap-vocal").textContent).toContain("Installed · not checked");
+    expect(screen.getByTestId("addons-status-strip").textContent).toContain("Port 8723 is already in use");
+  });
+
+  it("shows a native startup error even when cached health reports an engine ready", async () => {
+    mocks.health = { capabilities: [{ id: "generate", available: true, runtimeReady: true }] };
+    mocks.installed.add("generate");
+    mocks.nativeStatus = { ready: false, spawned: false, error: "Port 8723 is already in use" };
+    await ready();
+    expect(screen.getByTestId("addons-status-strip").textContent).toContain("Port 8723 is already in use");
+    expect(screen.getByTestId("addons-sidecar-process").textContent).toBe("Sidecar offline");
+    expect(screen.getByTestId("addons-cap-generate").textContent).toContain("Installed · not checked");
+  });
+
+  it("downloads a selected optional MusicGen model and reflects success without reinstalling its engine", async () => {
+    mocks.health = { capabilities: [{
+      id: "generate", available: true, runtimeReady: true, models: { "facebook/musicgen-stereo-small": true },
+    }] };
+    mocks.prepareModel.mockResolvedValueOnce("MusicGen stereo-medium prepared and verified");
+    await ready();
+    screen.getByText("Offline MusicGen models").closest("details").open = true;
+    const preset = screen.getByLabelText("MusicGen preset");
+    const download = screen.getByRole("button", { name: "Download model" });
+    expect(download.disabled).toBe(true);
+    fireEvent.change(preset, { target: { value: "stereo-medium" } });
+    expect(download.disabled).toBe(false);
+    fireEvent.click(download);
+    await waitFor(() => expect(screen.getByText("MusicGen stereo-medium prepared and verified")).toBeTruthy());
+    expect(mocks.prepareModel).toHaveBeenCalledExactlyOnceWith("stereo-medium");
+    expect(download.disabled).toBe(true);
+    expect(screen.getByRole("option", { name: "stereo-medium (downloaded)" })).toBeTruthy();
+    expect(mocks.install).not.toHaveBeenCalled();
   });
 
   it("continues after returned errors and thrown errors, preserves details, and retries only missing plugins", async () => {

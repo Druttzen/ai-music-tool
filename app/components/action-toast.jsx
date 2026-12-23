@@ -10,6 +10,7 @@ const TYPE_STYLES = {
     icon: "bg-emerald-400 text-black",
     progress: "bg-emerald-300",
     label: "Success",
+    symbol: "✓",
   },
   info: {
     ring: "ring-cyan-400/45",
@@ -18,6 +19,7 @@ const TYPE_STYLES = {
     icon: "bg-cyan-300 text-black",
     progress: "bg-cyan-200",
     label: "Info",
+    symbol: "i",
   },
   warning: {
     ring: "ring-amber-400/45",
@@ -26,6 +28,7 @@ const TYPE_STYLES = {
     icon: "bg-amber-300 text-black",
     progress: "bg-amber-200",
     label: "Notice",
+    symbol: "!",
   },
   error: {
     ring: "ring-red-400/45",
@@ -34,6 +37,7 @@ const TYPE_STYLES = {
     icon: "bg-red-400 text-black",
     progress: "bg-red-300",
     label: "Error",
+    symbol: "×",
   },
 };
 
@@ -59,7 +63,7 @@ export function ActionToast({ toast, onDismiss }) {
         className={`action-toast-icon mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-black ${style.icon}`}
         aria-hidden
       >
-        ✓
+        {style.symbol}
       </span>
       <div className="min-w-0 flex-1 pt-0.5">
         <div className="text-[10px] font-bold uppercase tracking-wider text-white/45">{style.label}</div>

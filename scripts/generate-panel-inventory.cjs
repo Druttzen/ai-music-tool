@@ -14,7 +14,7 @@ const PANEL_COMPONENT_MAP = {
   guidedPath: "center-guided-path-panel.jsx → CenterGuidedPathPanel",
   maestro: "center-maestro-chat-panel.jsx → CenterMaestroChatPanel",
   idea: "center-idea-panel.jsx → CenterIdeaPanel",
-  lyricStyle: "center-lyric-style-panel.jsx → CenterLyricStylePanel",
+  lyricStyle: "center-lyric-style-panel.jsx → CenterLyricStylePanel; center-section-daw-lite.jsx → CenterSectionDawLite",
   voiceStyle: "center-voice-style-panel.jsx → CenterVoiceStylePanel",
   voiceCharacter: "center-voice-character-studio.jsx → CenterVoiceCharacterStudio",
   vocalEmbed: "center-vocal-embed-studio.jsx → CenterVocalEmbedStudio",
@@ -29,6 +29,8 @@ const PANEL_COMPONENT_MAP = {
   proMode: "center-pro-mode-panel.jsx → CenterProModePanel",
   stylePresets: "page-sidebar-left.jsx (inline Style Presets)",
   saveLoad: "page-sidebar-left.jsx (inline Save / Load / Reset)",
+  plugins: "addons-panel.jsx → AddonsPanel",
+  failSafeBot: "fail-safe-bot-panel.jsx → FailSafeBotPanel",
   mode: "page-sidebar-left.jsx (inline Mode + intensity)",
   proModeLeft: "page-sidebar-left.jsx (inline Pro mode toggles)",
   promptPreview: "page-sidebar-right.jsx (inline Prompt Preview)",
@@ -84,9 +86,11 @@ function readStepPanels() {
 function verifyComponentsExist() {
   const missing = [];
   for (const entry of Object.values(PANEL_COMPONENT_MAP)) {
-    const file = entry.split(" ")[0];
-    if (file.endsWith(".jsx") && !fs.existsSync(path.join(componentsDir, file))) {
-      missing.push(file);
+    for (const component of entry.split("; ")) {
+      const file = component.split(" ")[0];
+      if (file.endsWith(".jsx") && !fs.existsSync(path.join(componentsDir, file))) {
+        missing.push(file);
+      }
     }
   }
   return missing;

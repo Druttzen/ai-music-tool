@@ -137,10 +137,15 @@ impl SidecarManager {
             Err(_) => return,
         };
 
-        reconcile_state(&mut guard);
+        let probe = reconcile_state(&mut guard);
 
-        // Do not skip spawn just because some other process answered /health.
         if guard.ready || guard.spawned {
+            return;
+        }
+        if probe.is_some_and(|probe| probe.up && probe.owned != Some(true)) {
+            guard.error = Some(format!(
+                "Port {SIDECAR_PORT} is in use by another sidecar. Close that sidecar and retry; Studio did not stop it."
+            ));
             return;
         }
 
@@ -158,34 +163,7 @@ impl SidecarManager {
                 guard.spawn_started = Some(Instant::now());
                 guard.error = None;
             }
-            Err(e) => {
-                let probe = probe_health(Some(&token));
-                if probe.up && probe.owned != Some(true) {
-                    // Dev `npm run sidecar` (no token) blocks Studio. Reclaim only when the
-                    // listener looks like our uvicorn/ai_sidecar process, then retry once.
-                    if try_reclaim_foreign_sidecar_port() {
-                        match spawn_sidecar_process(app.as_ref(), &token, skip_user_venv) {
-                            Ok((child, bundled)) => {
-                                guard.child = Some(child);
-                                guard.spawned = true;
-                                guard.bundled = bundled;
-                                guard.spawn_started = Some(Instant::now());
-                                guard.error = None;
-                                return;
-                            }
-                            Err(retry_err) => {
-                                guard.error = Some(retry_err);
-                                return;
-                            }
-                        }
-                    }
-                    guard.error = Some(format!(
-                        "port {SIDECAR_PORT} is in use by a process that does not have this app's sidecar token. Stop the other listener and retry."
-                    ));
-                } else {
-                    guard.error = Some(e);
-                }
-            }
+            Err(error) => guard.error = Some(error),
         }
     }
 
@@ -327,7 +305,7 @@ fn abandon_spawn(guard: &mut SidecarInner, reason: &str) {
     guard.error = Some(reason.to_string());
 }
 
-fn reconcile_state(guard: &mut SidecarInner) {
+fn reconcile_state(guard: &mut SidecarInner) -> Option<HealthProbe> {
     let exited = guard.child.as_mut().is_some_and(SidecarChild::has_exited);
     if exited {
         if !guard.bundled && !guard.ready {
@@ -338,7 +316,7 @@ fn reconcile_state(guard: &mut SidecarInner) {
         guard.ready = false;
         guard.bundled = false;
         guard.spawn_started = None;
-        return;
+        return None;
     }
 
     let probe = probe_health(guard.auth_token.as_deref());
@@ -348,7 +326,7 @@ fn reconcile_state(guard: &mut SidecarInner) {
         .unwrap_or(Duration::ZERO);
     if should_abandon_unhealthy_spawn(guard.spawned, guard.ready, probe.up, elapsed, SPAWN_GRACE) {
         abandon_spawn(guard, "AI sidecar spawn never became healthy");
-        return;
+        return Some(probe);
     }
 
     if guard.spawned {
@@ -364,7 +342,7 @@ fn reconcile_state(guard: &mut SidecarInner) {
             guard.ready = true;
             guard.error = None;
         }
-        return;
+        return Some(probe);
     }
 
     let want_ready = should_mark_ready(false, probe);
@@ -374,6 +352,7 @@ fn reconcile_state(guard: &mut SidecarInner) {
     } else {
         guard.ready = false;
     }
+    Some(probe)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -420,140 +399,6 @@ fn probe_health(token: Option<&str>) -> HealthProbe {
 
 fn new_sidecar_token() -> String {
     uuid::Uuid::new_v4().to_string()
-}
-
-/// True when a process command line looks like the music AI sidecar (safe to reclaim).
-fn cmdline_looks_like_music_sidecar(cmdline: &str) -> bool {
-    let lower = cmdline.to_ascii_lowercase();
-    let has_port = lower.contains(&format!("--port {SIDECAR_PORT}"))
-        || lower.contains(&format!("--port={SIDECAR_PORT}"))
-        || lower.contains(&format!(":{SIDECAR_PORT}"));
-    let has_app = lower.contains("ai_sidecar") || lower.contains("ai-sidecar");
-    let has_uvicorn = lower.contains("uvicorn");
-    has_app && (has_uvicorn || has_port)
-}
-
-fn listener_pids_on_sidecar_port() -> Vec<u32> {
-    let mut pids = Vec::new();
-    #[cfg(windows)]
-    {
-        let output = Command::new("netstat")
-            .args(["-ano", "-p", "tcp"])
-            .output();
-        let Ok(output) = output else {
-            return pids;
-        };
-        let text = String::from_utf8_lossy(&output.stdout);
-        let needle = format!(":{SIDECAR_PORT}");
-        for line in text.lines() {
-            let lower = line.to_ascii_lowercase();
-            if !lower.contains("listen") || !line.contains(&needle) {
-                continue;
-            }
-            if let Some(pid_str) = line.split_whitespace().last() {
-                if let Ok(pid) = pid_str.parse::<u32>() {
-                    if pid > 0 && !pids.contains(&pid) {
-                        pids.push(pid);
-                    }
-                }
-            }
-        }
-    }
-    #[cfg(unix)]
-    {
-        let output = Command::new("lsof")
-            .args([
-                "-nP",
-                &format!("-iTCP:{SIDECAR_PORT}"),
-                "-sTCP:LISTEN",
-                "-t",
-            ])
-            .output();
-        if let Ok(output) = output {
-            let text = String::from_utf8_lossy(&output.stdout);
-            for line in text.lines() {
-                if let Ok(pid) = line.trim().parse::<u32>() {
-                    if pid > 0 && !pids.contains(&pid) {
-                        pids.push(pid);
-                    }
-                }
-            }
-        }
-    }
-    pids
-}
-
-fn process_command_line(pid: u32) -> Option<String> {
-    #[cfg(windows)]
-    {
-        let output = Command::new("powershell")
-            .args([
-                "-NoProfile",
-                "-Command",
-                &format!(
-                    "(Get-CimInstance Win32_Process -Filter \"ProcessId={pid}\").CommandLine"
-                ),
-            ])
-            .output()
-            .ok()?;
-        let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
-        if text.is_empty() {
-            None
-        } else {
-            Some(text)
-        }
-    }
-    #[cfg(unix)]
-    {
-        let path = format!("/proc/{pid}/cmdline");
-        let bytes = std::fs::read(path).ok()?;
-        let text = String::from_utf8_lossy(&bytes).replace('\0', " ");
-        let trimmed = text.trim().to_string();
-        if trimmed.is_empty() {
-            None
-        } else {
-            Some(trimmed)
-        }
-    }
-}
-
-fn kill_pid(pid: u32) -> bool {
-    #[cfg(windows)]
-    {
-        Command::new("taskkill")
-            .args(["/PID", &pid.to_string(), "/F"])
-            .status()
-            .map(|s| s.success())
-            .unwrap_or(false)
-    }
-    #[cfg(unix)]
-    {
-        Command::new("kill")
-            .args(["-TERM", &pid.to_string()])
-            .status()
-            .map(|s| s.success())
-            .unwrap_or(false)
-    }
-}
-
-/// Stop a foreign music-sidecar listener on :8723 so Studio can spawn an owned process.
-fn try_reclaim_foreign_sidecar_port() -> bool {
-    let mut killed = false;
-    for pid in listener_pids_on_sidecar_port() {
-        let Some(cmdline) = process_command_line(pid) else {
-            continue;
-        };
-        if !cmdline_looks_like_music_sidecar(&cmdline) {
-            continue;
-        }
-        if kill_pid(pid) {
-            killed = true;
-        }
-    }
-    if killed {
-        std::thread::sleep(Duration::from_millis(400));
-    }
-    killed
 }
 
 fn apply_spawn_stdio(cmd: &mut Command) {
@@ -998,16 +843,4 @@ mod tests {
         ));
     }
 
-    #[test]
-    fn recognizes_music_sidecar_command_lines() {
-        assert!(cmdline_looks_like_music_sidecar(
-            r#""C:\Python\python.exe" -m uvicorn ai_sidecar.main:app --host 127.0.0.1 --port 8723 --app-dir F:\ai-music-tool\ai-sidecar"#
-        ));
-        assert!(cmdline_looks_like_music_sidecar(
-            "/usr/bin/python -m uvicorn ai_sidecar.main:app --port=8723"
-        ));
-        assert!(!cmdline_looks_like_music_sidecar(
-            "C:\\nginx\\nginx.exe -p C:\\nginx"
-        ));
-    }
 }

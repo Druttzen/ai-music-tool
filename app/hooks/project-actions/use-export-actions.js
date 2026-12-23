@@ -223,11 +223,17 @@ export function useExportActions(deps) {
         setStatusWithTime("Import failed — could not read file", "error");
       };
       reader.onload = () => {
+        let raw;
         try {
-          captureSnapshot("before import");
-          const raw = JSON.parse(String(reader.result));
+          raw = JSON.parse(String(reader.result));
+        } catch {
+          setStatusWithTime("Import failed — the file is not valid JSON", "error");
+          return;
+        }
+        try {
           const { project, customPresets: importedPresets, vocalEmbed } = parseProjectBundleImport(raw);
           const migrated = migrateImportedProject(project, APP_VERSION);
+          captureSnapshot("before import");
           // Hydration reads the separate history key after the project. An
           // explicit imported list must replace both copies to survive reload.
           if (Array.isArray(migrated.history)) {
