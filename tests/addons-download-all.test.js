@@ -199,6 +199,16 @@ describe("Sidecar Download all", () => {
     expect(screen.getByTestId("addons-status-strip").textContent).toContain("Port 8723 is already in use");
   });
 
+  it("shows a native startup error even when cached health reports an engine ready", async () => {
+    mocks.health = { capabilities: [{ id: "generate", available: true, runtimeReady: true }] };
+    mocks.installed.add("generate");
+    mocks.nativeStatus = { ready: false, spawned: false, error: "Port 8723 is already in use" };
+    await ready();
+    expect(screen.getByTestId("addons-status-strip").textContent).toContain("Port 8723 is already in use");
+    expect(screen.getByTestId("addons-sidecar-process").textContent).toBe("Sidecar offline");
+    expect(screen.getByTestId("addons-cap-generate").textContent).toContain("Installed · not checked");
+  });
+
   it("downloads a selected optional MusicGen model and reflects success without reinstalling its engine", async () => {
     mocks.health = { capabilities: [{
       id: "generate", available: true, runtimeReady: true, models: { "facebook/musicgen-stereo-small": true },

@@ -112,12 +112,14 @@ export function AddonsPanel() {
 
   const refreshExtras = useCallback(async ({ fresh = false } = {}) => {
     const generation = ++refreshGeneration.current;
-    const [installed, health] = await Promise.all([
+    const [installed, httpHealth, nativeStatus] = await Promise.all([
       listInstalledSidecarExtras().catch(() => []),
       fetchSidecarHealth({ fresh }).catch(() => null),
+      desktop ? getManagedSidecarStatus().catch(() => null) : null,
     ]);
-    const nativeStatus = !health && desktop ? await getManagedSidecarStatus().catch(() => null) : null;
     if (generation !== refreshGeneration.current) return;
+    const nativeError = !nativeStatus?.ready ? nativeStatus?.error || "" : "";
+    const health = nativeError && !nativeStatus?.spawned ? null : httpHealth;
     const tracked = new Set(installed.map(normalizeSidecarExtraId));
     const catalog = listStudioPluginCatalog(health);
     // Merge health-available allowlisted extras so Uninstall shows even if
@@ -131,7 +133,7 @@ export function AddonsPanel() {
     setInstalledExtras(tracked);
     setCapabilityRows(catalog);
     setDeviceSummary(formatSidecarDeviceSummary(health));
-    setSidecarError(nativeStatus?.error || "");
+    setSidecarError(nativeError);
     setCapabilityCounts({
       available: plugins.filter((r) => r.enabled !== false && (r.runtimeReady ?? r.available)).length,
       total: plugins.length,
@@ -378,7 +380,7 @@ export function AddonsPanel() {
     return userDataBootstrap ? "Install (first-time setup)" : "Install";
   };
 
-  const processChip = formatSidecarProcessChip(sidecarAiStatus);
+  const processChip = formatSidecarProcessChip(sidecarError ? "offline" : sidecarAiStatus);
   const envChip = formatSidecarInstallEnvChip(installEnv);
   const extrasEmptyHint =
     sidecarAiStatus !== "ready"
