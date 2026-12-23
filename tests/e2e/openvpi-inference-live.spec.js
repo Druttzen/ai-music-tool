@@ -2,6 +2,7 @@ import { test, expect, request } from "@playwright/test";
 import {
   dismissSplash,
   enableGuidedShowAll,
+  expectToast,
   saveLoadPanel,
   selectSunoEngine,
   vocalEmbedStudioPanel,
@@ -35,6 +36,7 @@ test.describe("OpenVPI inference live (real /models)", () => {
 
     const panel = saveLoadPanel(page);
     await panel.locator('input[type="file"][accept="application/json"]').setInputFiles(BUNDLE_FIXTURE);
+    await expectToast(page, /Imported project bundle/i);
 
     await page.evaluate(() => {
       window.dispatchEvent(

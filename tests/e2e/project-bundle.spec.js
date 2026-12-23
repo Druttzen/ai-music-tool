@@ -149,6 +149,7 @@ test.describe("project bundle e2e", () => {
     await panel
       .locator('input[type="file"][accept="application/json"]')
       .setInputFiles("tests/fixtures/e2e-import-project-bundle-vocal-align.json");
+    await expectToast(page, /Imported project bundle/i);
 
     await page.evaluate(() => {
       window.dispatchEvent(
