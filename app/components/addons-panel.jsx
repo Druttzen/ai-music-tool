@@ -12,7 +12,7 @@ import {
 } from "../context/project-workspace-context";
 import { GuidedFocusPanel } from "./guided-focus-panel";
 
-import { fetchSidecarHealth } from "../lib/sidecar-bridge";
+import { fetchSidecarHealth, getManagedSidecarStatus } from "../lib/sidecar-bridge";
 import {
   formatSidecarDeviceSummary,
   formatSidecarExtraRowStatus,
@@ -31,20 +31,20 @@ import {
 import {
   formatSidecarExtraInstallStatus,
   confirmSidecarExtraInstalled,
-  fetchSidecarHealthAfterExtraInstall,
   installSidecarExtra,
   listInstalledSidecarExtras,
+  MUSICGEN_MODEL_PRESETS,
+  prepareMusicGenModel,
   uninstallSidecarExtra,
   isSidecarExtraAllowlisted,
   normalizeSidecarExtraId,
-  sidecarExtraNpmHint,
   probeSidecarExtraInstallEnv,
   reportSidecarExtraInstallIfFailed,
+  sidecarExtraInstallEnvAllowsPip,
   sidecarExtraInstallStatusTone,
   sidecarExtraRowIsInstalled,
   subscribeSidecarExtraInstallProgress,
 } from "../lib/sidecar-extra-install-client";
-import { reportCaughtError, reportFailedOperation } from "../lib/fail-safe-runtime-capture";
 import { SIDECAR_EXTRAS_CHANGED_EVENT } from "../lib/sidecar-startup-install";
 import { beginSidecarInstallBatch } from "../lib/sidecar-install-activity";
 import { SidecarModelAccess } from "./sidecar-model-access";
@@ -53,6 +53,16 @@ import { describeSidecarInstallFailure } from "../lib/sidecar-install-failure";
 function needsMelbandModels(row) {
   return normalizeSidecarExtraId(row.extraId || row.id) === "stems-melband" &&
     ["melband-clean", "melband"].some((name) => row.models?.[name] === false);
+}
+
+function needsPluginAction(row, tracked, error) {
+  const id = row.extraId || row.id;
+  return isSidecarExtraAllowlisted(id) && Boolean(
+    error || (!sidecarExtraNeedsVoiceSetup(row) && (
+      row.enabled === false || row.runtimeReady === false || needsMelbandModels(row) ||
+      !(sidecarExtraRowIsInstalled(tracked, row) || row.available || row.dependenciesInstalled)
+    )),
+  );
 }
 
 /** @param {"ok"|"info"|"warn"|"muted"|"bad"} tone */
@@ -79,6 +89,7 @@ export function AddonsPanel() {
 
   const [capabilityRows, setCapabilityRows] = useState(() => listStudioPluginCatalog(null));
   const [deviceSummary, setDeviceSummary] = useState("");
+  const [sidecarError, setSidecarError] = useState("");
   const [capabilityCounts, setCapabilityCounts] = useState({ available: 0, total: 0 });
   const [installEnv, setInstallEnv] = useState(
     /** @type {{ mode: string, writable: boolean, message: string }|null} */ (null),
@@ -88,31 +99,31 @@ export function AddonsPanel() {
   const [extrasLoaded, setExtrasLoaded] = useState(false);
   const [installedExtras, setInstalledExtras] = useState(() => new Set());
   const downloadingAll = useRef(false);
+  const refreshGeneration = useRef(0);
   const [downloadAllProgress, setDownloadAllProgress] = useState(null);
+  const [musicGenPreset, setMusicGenPreset] = useState("stereo-small");
+  const [modelSetup, setModelSetup] = useState(null);
+  const [preparedMusicGenModels, setPreparedMusicGenModels] = useState({});
   const [installProgress, setInstallProgress] = useState(
     /** @type {{ extraId: string, line: string, parsedBytes: number|null }|null} */ (null),
   );
 
 
 
-  const refreshExtras = useCallback(async () => {
-    let installed = [];
-    try {
-      installed = await listInstalledSidecarExtras();
-    } catch {
-      /* keep empty; do not wipe after a later health failure */
-    }
-    let health = null;
-    try {
-      health = await fetchSidecarHealth();
-    } catch {
-      health = null;
-    }
-    const tracked = new Set(installed);
+  const refreshExtras = useCallback(async ({ fresh = false } = {}) => {
+    const generation = ++refreshGeneration.current;
+    const [installed, health] = await Promise.all([
+      listInstalledSidecarExtras().catch(() => []),
+      fetchSidecarHealth({ fresh }).catch(() => null),
+    ]);
+    const nativeStatus = !health && desktop ? await getManagedSidecarStatus().catch(() => null) : null;
+    if (generation !== refreshGeneration.current) return;
+    const tracked = new Set(installed.map(normalizeSidecarExtraId));
     const catalog = listStudioPluginCatalog(health);
     // Merge health-available allowlisted extras so Uninstall shows even if
     // installed-extras.json was wiped while packages remain in the venv.
-    for (const row of catalog) {
+    const plugins = catalog.filter((row) => isSidecarExtraAllowlisted(row.extraId));
+    for (const row of plugins) {
       if (sidecarExtraRowIsInstalled(tracked, row)) {
         tracked.add(normalizeSidecarExtraId(row.extraId || row.id));
       }
@@ -120,12 +131,13 @@ export function AddonsPanel() {
     setInstalledExtras(tracked);
     setCapabilityRows(catalog);
     setDeviceSummary(formatSidecarDeviceSummary(health));
+    setSidecarError(nativeStatus?.error || "");
     setCapabilityCounts({
-      available: catalog.filter((r) => r.runtimeReady ?? r.available).length,
-      total: catalog.length,
+      available: plugins.filter((r) => r.enabled !== false && (r.runtimeReady ?? r.available)).length,
+      total: plugins.length,
     });
     setExtrasLoaded(true);
-  }, []);
+  }, [desktop]);
 
   const refreshInstallEnv = useCallback(async () => {
     try {
@@ -148,7 +160,7 @@ export function AddonsPanel() {
   }, [refreshExtras, refreshInstallEnv]);
 
   useEffect(() => {
-    if (sidecarAiStatus !== "ready") return undefined;
+    if (sidecarAiStatus === "checking") return undefined;
     const timer = setTimeout(() => {
       void refreshExtras();
     }, 0);
@@ -198,11 +210,7 @@ export function AddonsPanel() {
         return false;
       }
       if (downloadingAll.current && !batch) return false;
-      let id = normalizeSidecarExtraId(extraId);
-      // Stem-backed catalog rows are not their own pip extras.
-      if (id === "vocal-transform") {
-        id = "stems";
-      }
+      const id = normalizeSidecarExtraId(extraId);
       if (!desktop || !isSidecarExtraAllowlisted(id)) {
         setStatusWithTime("Internal plugins are installed from Studio’s desktop Plugins panel.", "info");
         return false;
@@ -231,8 +239,8 @@ export function AddonsPanel() {
             [id]: formatSidecarExtraInstallStatus(result),
           }));
         }
-        await refreshSidecarCapabilities(result?.ok ? { waitForExtraId: id } : undefined);
-        if (result?.ok) confirmSidecarExtraInstalled(id, await fetchSidecarHealthAfterExtraInstall());
+        const health = await refreshSidecarCapabilities(result?.ok ? { waitForExtraId: id } : undefined);
+        if (result?.ok) confirmSidecarExtraInstalled(id, health);
         await refreshExtras();
         await refreshInstallEnv();
         if (result?.ok && tone !== "error") {
@@ -256,16 +264,9 @@ export function AddonsPanel() {
     [audioEngineBusy, desktop, installEnv, refreshExtras, refreshInstallEnv, refreshSidecarCapabilities, setStatusWithTime],
   );
 
-  const missingExtras = capabilityRows.filter((row) => {
-    const id = normalizeSidecarExtraId(row.extraId || row.id);
-    if (!isSidecarExtraAllowlisted(id)) return false;
-    // Shared libraries can already be installed by another plugin while the
-    // plugin's downloadable models are still missing. Custom RVC/DiffSinger
-    // voices have no downloadable model list and need separate configuration.
-    const needsModels = row.runtimeReady === false && Object.keys(row.models || {}).length > 0;
-    return needsModels || needsMelbandModels(row) || (!sidecarExtraRowIsInstalled(installedExtras, row) &&
-      !(row.enabled !== false && (row.available || row.dependenciesInstalled)));
-  });
+  const missingExtras = capabilityRows.filter((row) =>
+    needsPluginAction(row, installedExtras, extraErrors[row.extraId]),
+  );
 
   const onDownloadAll = async () => {
     if (busyKey || downloadingAll.current || !desktop || !extrasLoaded || !canPipInstall || bundledReadonly) return;
@@ -308,6 +309,33 @@ export function AddonsPanel() {
     }
   };
 
+  const onPrepareMusicGen = async () => {
+    if (busy || !desktop || !canPipInstall) return;
+    const preset = musicGenPreset;
+    setBusyKey("model:generate");
+    setInstallProgress({ extraId: "generate", line: "", parsedBytes: null });
+    setModelSetup(null);
+    try {
+      const message = await prepareMusicGenModel(preset);
+      setPreparedMusicGenModels((prev) => ({ ...prev, [preset]: true }));
+      setModelSetup({ message });
+      await refreshSidecarCapabilities();
+      await refreshExtras({ fresh: true });
+      window.dispatchEvent(new CustomEvent(SIDECAR_EXTRAS_CHANGED_EVENT));
+    } catch (error) {
+      const message = typeof error === "string" ? error : error?.message || "Could not prepare MusicGen model";
+      const diagnosis = describeSidecarInstallFailure(message);
+      setModelSetup({
+        message: diagnosis.kind === "model-access" ? `${diagnosis.message} ${diagnosis.actionUrl}` : message,
+        error: true,
+        needsAccess: diagnosis.kind === "model-access",
+      });
+    } finally {
+      setBusyKey(null);
+      setInstallProgress(null);
+    }
+  };
+
   const onUninstallExtra = useCallback(
     async (extraId) => {
       const id = normalizeSidecarExtraId(extraId);
@@ -342,10 +370,7 @@ export function AddonsPanel() {
   const busy = busyKey !== null || downloadAllProgress?.running === true || audioEngineBusy;
   const bundledReadonly = installEnv?.mode === "bundled-readonly";
   const userDataBootstrap = installEnv?.mode === "user-data-bootstrap";
-  const canPipInstall =
-    installEnv?.writable === true ||
-    installEnv?.mode === "writable" ||
-    installEnv?.mode === "user-data-bootstrap";
+  const canPipInstall = !bundledReadonly && sidecarExtraInstallEnvAllowsPip(installEnv);
   const installButtonLabel = (rowBusy) => {
     if (rowBusy) return "Installing…";
     if (bundledReadonly || !canPipInstall) return "Unavailable";
@@ -366,10 +391,12 @@ export function AddonsPanel() {
     <GuidedFocusPanel panelId={GUIDED_PANEL_IDS.plugins} column="left">
       <Panel
         title="Plugins"
-        hint="All plugins run internally inside Studio. Install or deactivate them here; no separate application is installed."
+        hint={desktop
+          ? "Install, repair or disable Studio’s internal audio plugins."
+          : "View audio plugin status and requirements. Installation is available in Studio desktop."}
         className="max-w-full"
       >
-        {desktop ? <SidecarModelAccess required={Object.values(extraErrors).some((error) => describeSidecarInstallFailure(error).kind === "model-access")} /> : null}
+        {desktop ? <SidecarModelAccess required={modelSetup?.needsAccess || Object.values(extraErrors).some((error) => describeSidecarInstallFailure(error).kind === "model-access")} /> : null}
         {desktop ? null : (
           <p className="mb-3 break-words rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-50/90">
             Internal plugins require the Studio desktop app.
@@ -408,6 +435,7 @@ export function AddonsPanel() {
               Device: <span className="text-white/80">{deviceSummary}</span>
             </p>
           ) : null}
+          {sidecarError ? <p className="break-words text-[11px] text-amber-100">{sidecarError}</p> : null}
           {envChip.detail ? (
             <p data-testid="addons-install-env-detail" className="break-words text-[11px] leading-relaxed text-white/55">
               {envChip.detail}
@@ -437,7 +465,7 @@ export function AddonsPanel() {
                 data-testid="addons-refresh-status"
                 disabled={busy}
                 onClick={() => {
-                  void refreshExtras();
+                  void refreshExtras({ fresh: true });
                   void refreshInstallEnv();
                 }}
                 className="shrink-0 rounded-md border border-white/15 bg-black/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white/55 hover:bg-white/10 disabled:opacity-50"
@@ -474,20 +502,15 @@ export function AddonsPanel() {
             >
               {sortSidecarCapabilityRows(capabilityRows, extraErrors, normalizeSidecarExtraId).map((cap) => {
                 const id = normalizeSidecarExtraId(cap.extraId || cap.id);
-                const hint = cap.install_hint || sidecarExtraNpmHint(id);
-                const rowBusy = busyKey === `extra:${id}` || busyKey === `uninstall:${id}`;
+                const hint = cap.install_hint;
+                const rowBusy = busyKey === `extra:${id}` || busyKey === `uninstall:${id}` || busyKey === `model:${id}`;
                 const err = extraErrors[id];
                 const needsVoiceSetup = sidecarExtraNeedsVoiceSetup(cap);
-                const missingStemModels = needsMelbandModels(cap);
-                const canUninstall = isSidecarExtraAllowlisted(id);
-                const pipInstalled = sidecarExtraRowIsInstalled(installedExtras, {
-                  ...cap,
-                  id,
-                  extraId: id,
-                });
-                // Config-only / derived rows (ACE-Step, vocal-transform) are not pip
-                // extras — still treat /health available as Installed for the action button.
-                const installed = pipInstalled || Boolean(cap.available);
+                const managed = isSidecarExtraAllowlisted(id);
+                const pipInstalled = sidecarExtraRowIsInstalled(installedExtras, cap);
+                const installed = cap.enabled !== false && (pipInstalled || Boolean(cap.available));
+                const missingStemModels = installed && needsMelbandModels(cap);
+                const needsAction = needsPluginAction(cap, installedExtras, err);
                 const rowProgress =
                   rowBusy && installProgress && normalizeSidecarExtraId(installProgress.extraId) === id
                     ? installProgress
@@ -497,17 +520,23 @@ export function AddonsPanel() {
                   rowProgress?.parsedBytes,
                 );
                 const progressText = formatSidecarPluginInstallProgress(rowProgress);
-                const rowStatus = formatSidecarExtraRowStatus(cap, { installing: rowBusy, error: err });
+                const rowStatus = managed
+                  ? formatSidecarExtraRowStatus(cap, { installing: rowBusy, error: err, tracked: pipInstalled })
+                  : (cap.runtimeReady ?? cap.available)
+                    ? { label: "Ready", tone: "ok", borderClass: "border-emerald-400/25 bg-emerald-500/5" }
+                    : { label: cap.bundled ? "Built in" : "Requires a stem engine", tone: "muted", borderClass: "border-white/10 bg-black/25" };
                 const tasks = Array.isArray(cap.tasks) ? cap.tasks : [];
                 const actionLabel = err
                   ? "Retry"
                   : rowBusy
                     ? formatSidecarPluginInstallBusyLabel(rowProgress)
+                    : needsAction && (!desktop || !canPipInstall)
+                      ? "Unavailable"
                     : needsVoiceSetup
                       ? "Engine installed"
                     : missingStemModels
                       ? "Repair models"
-                    : cap.runtimeReady === false && installed
+                    : needsAction && installed
                       ? "Repair setup"
                     : installed
                       ? "Installed"
@@ -515,6 +544,7 @@ export function AddonsPanel() {
                 return (
                   <li
                     key={cap.id}
+                    id={`studio-plugin-${id}`}
                     data-testid={`addons-cap-${id}`}
                     data-available={installed ? "true" : "false"}
                     data-status={rowStatus.label.toLowerCase()}
@@ -563,12 +593,20 @@ export function AddonsPanel() {
                             ))}
                           </p>
                         ) : null}
-                        <code
-                          className="mt-1 block max-w-full truncate font-mono text-[10px] text-cyan-100/70"
-                          title={hint}
-                        >
-                          {hint}
-                        </code>
+                        {cap.requires ? (
+                          <div className="mt-1 flex flex-wrap gap-2 text-[11px] text-cyan-100">
+                            {cap.requires.map((dependency) => (
+                              <a key={dependency} href={`#studio-plugin-${dependency}`} className="underline">
+                                {capabilityRows.find((row) => row.extraId === dependency)?.title || dependency}
+                              </a>
+                            ))}
+                          </div>
+                        ) : null}
+                        {hint ? (
+                          <code className="mt-1 block max-w-full break-words font-mono text-[10px] text-cyan-100/70">
+                            {hint}
+                          </code>
+                        ) : null}
                         {cap.license ? (
                           <p className="mt-0.5 max-w-full truncate text-[10px] text-white/40" title={cap.license}>
                             {cap.license}
@@ -592,18 +630,18 @@ export function AddonsPanel() {
                           </div>
                         ) : null}
                       </div>
-                      <div className="flex w-full shrink-0 flex-col gap-1 sm:w-[7.5rem]">
+                      {managed ? <div className="flex w-full shrink-0 flex-col gap-1 sm:w-[7.5rem]">
                         <button
                           type="button"
                           data-testid={`addons-install-${id}`}
-                          disabled={busy || !desktop || !canPipInstall || (needsVoiceSetup && !err) || (installed && cap.runtimeReady !== false && !missingStemModels)}
+                          disabled={busy || !desktop || !canPipInstall || !needsAction}
                           title={actionLabel}
                           onClick={() => void onInstallExtra(id)}
                           className="w-full max-w-full truncate rounded-lg border border-cyan-400/40 bg-cyan-500/15 px-2 py-1.5 text-center text-[11px] font-bold text-cyan-50 hover:bg-cyan-500/25 disabled:opacity-50"
                         >
                           {actionLabel}
                         </button>
-                        {pipInstalled && canUninstall && desktop ? (
+                        {pipInstalled && desktop ? (
                           <button
                             type="button"
                             data-testid={`addons-uninstall-${id}`}
@@ -611,11 +649,44 @@ export function AddonsPanel() {
                             onClick={() => void onUninstallExtra(id)}
                             className="w-full max-w-full truncate rounded-lg border border-rose-400/40 bg-rose-500/10 px-2 py-1.5 text-center text-[11px] font-bold text-rose-50 hover:bg-rose-500/20 disabled:opacity-50"
                           >
-                            {busyKey === `uninstall:${id}` ? "Uninstalling…" : "Uninstall"}
+                            {busyKey === `uninstall:${id}` ? "Disabling…" : "Disable"}
                           </button>
                         ) : null}
-                      </div>
+                      </div> : null}
                     </div>
+                    {id === "generate" && desktop && canPipInstall && installed && cap.dependenciesInstalled !== false ? (
+                      <details className="mt-2 border-t border-white/10 pt-2 text-[11px] text-white/70">
+                        <summary className="cursor-pointer font-bold text-cyan-100">Offline MusicGen models</summary>
+                        <p className="mt-1">Extra presets can take several GB. MusicGen weights are for non-commercial use.</p>
+                        <label className="mt-2 block">
+                          MusicGen preset
+                          <select
+                            value={musicGenPreset}
+                            onChange={(event) => {
+                              setMusicGenPreset(event.target.value);
+                              setModelSetup(null);
+                            }}
+                            disabled={busy}
+                            className="mt-1 w-full rounded-md border border-white/15 bg-black/40 p-1.5"
+                          >
+                            {MUSICGEN_MODEL_PRESETS.map((preset) => (
+                              <option key={preset} value={preset}>
+                                {preset}{preparedMusicGenModels[preset] || cap.models?.[`facebook/musicgen-${preset}`] ? " (downloaded)" : ""}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <button
+                          type="button"
+                          disabled={busy || preparedMusicGenModels[musicGenPreset] || cap.models?.[`facebook/musicgen-${musicGenPreset}`]}
+                          onClick={() => void onPrepareMusicGen()}
+                          className="mt-2 rounded-md border border-cyan-400/40 bg-cyan-500/15 px-2 py-1 text-cyan-50 disabled:opacity-50"
+                        >
+                          {busyKey === "model:generate" ? "Downloading model…" : "Download model"}
+                        </button>
+                        {modelSetup ? <p role="status" className={`mt-1 break-words ${modelSetup.error ? "text-rose-200" : "text-cyan-100"}`}>{modelSetup.message}</p> : null}
+                      </details>
+                    ) : null}
                   </li>
                 );
               })}

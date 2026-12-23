@@ -122,11 +122,10 @@ export async function probeSidecarExtraInstallEnv() {
   if (isTauriApp()) {
     return tauriInvoke("probe_sidecar_extra_install_env");
   }
-  // Browser / web: Install copies the npm hint; environment is not desktop-writable here.
   return {
     mode: "cli-only",
     writable: false,
-    message: "Browser mode copies the npm install command — use a desktop shell or local checkout for pip extras.",
+    message: "Install and manage plugins in Studio desktop. The developer commands below are for a local checkout.",
   };
 }
 
@@ -225,10 +224,12 @@ export async function installSidecarExtra(extraId) {
   });
 }
 
+export const MUSICGEN_MODEL_PRESETS = ["small", "medium", "melody", "stereo-small", "stereo-medium", "stereo-melody"];
+
 export async function prepareMusicGenModel(modelPreset) {
   return runProcess(`Download MusicGen · ${modelPreset}`, async () => {
     const preset = String(modelPreset || "");
-    if (!["small", "medium", "melody", "stereo-small", "stereo-medium", "stereo-melody"].includes(preset)) {
+    if (!MUSICGEN_MODEL_PRESETS.includes(preset)) {
       throw new Error("Unknown MusicGen model preset");
     }
     if (!isTauriApp()) throw new Error("Model setup is available in the Studio desktop app");

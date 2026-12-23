@@ -6,7 +6,7 @@ import { SIDECAR_EXTRA_NPM, normalizeSidecarExtraId } from "./sidecar-extra-inst
 import { listSidecarCapabilityRows } from "./sidecar-capabilities";
 import { STARTUP_INSTALL_SPECS, formatByteSize, parsePipProgressBytes } from "./sidecar-startup-install";
 
-/** @type {{ id: string, title: string, blurb: string }[]} */
+/** @type {{ id: string, title: string, blurb: string, requires?: string[], bundled?: boolean }[]} */
 export const STUDIO_SIDECAR_PLUGIN_CATALOG = [
   { id: "stems", title: "Demucs stems", blurb: "Split a mix into drums, bass, vocals, and other." },
   {
@@ -16,7 +16,13 @@ export const STUDIO_SIDECAR_PLUGIN_CATALOG = [
   },
   { id: "generate", title: "MusicGen preview", blurb: "Local text-to-music preview clips." },
   { id: "acestep", title: "ACE-Step full song", blurb: "Full songs through Studio’s internal ACE-Step plugin." },
-  { id: "vocal-transform", title: "Vocal region transform", blurb: "Rewrite selected vocal regions; export remix + acapella." },
+  {
+    id: "vocal-transform",
+    title: "Vocal region transform",
+    blurb: "Rewrite selected vocal regions and export a remix and acapella. Install either stem engine below. RVC mode also requires RVC and a ready voice model.",
+    requires: ["stems", "stems-melband", "vocal-rvc"],
+  },
+  { id: "vocal_synth", title: "Built-in vocal synthesis", blurb: "The baseline Vocal Embed engine comes with Studio’s audio sidecar. No separate install is needed.", bundled: true },
   { id: "genre", title: "Genre classifier", blurb: "Tag tracks with predicted genres." },
   { id: "vocal_ml", title: "Vocal DSP", blurb: "Scipy vocal processing extras." },
   { id: "vocal-ml", title: "Vocal ML", blurb: "Torch vocal models." },
@@ -43,11 +49,10 @@ export function listStudioPluginCatalog(health) {
     const extraId = normalizeSidecarExtraId(plugin.id);
     const live = liveById.get(extraId) || liveById.get(plugin.id);
     return {
-      id: plugin.id,
+      ...plugin,
       extraId,
       title: live?.title || plugin.title,
-      blurb: plugin.blurb,
-      install_hint: live?.install_hint || SIDECAR_EXTRA_NPM[extraId] || `npm run sidecar:${extraId}`,
+      install_hint: SIDECAR_EXTRA_NPM[extraId] ? (live?.install_hint || SIDECAR_EXTRA_NPM[extraId]) : "",
       available: Boolean(live?.available),
       enabled: live?.enabled,
       dependenciesInstalled: live?.dependenciesInstalled,

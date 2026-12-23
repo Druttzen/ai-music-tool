@@ -118,7 +118,7 @@ export function sidecarExtraNeedsVoiceSetup(row) {
 /**
  * Per-extra visual status for Addons rows.
  * @param {{ available?: boolean }} row
- * @param {{ installing?: boolean, error?: string }} [opts]
+ * @param {{ installing?: boolean, error?: string, tracked?: boolean }} [opts]
  * @returns {{ label: string, tone: "ok"|"info"|"warn"|"muted"|"bad", borderClass: string }}
  */
 export function formatSidecarExtraRowStatus(row, opts = {}) {
@@ -151,6 +151,12 @@ export function formatSidecarExtraRowStatus(row, opts = {}) {
       tone: "ok",
       borderClass: "border-emerald-400/25 bg-emerald-500/5",
     };
+  }
+  if (opts.tracked && row?.runtimeReady == null) {
+    return { label: "Installed · not checked", tone: "info", borderClass: "border-cyan-400/35 bg-cyan-500/10" };
+  }
+  if (opts.tracked) {
+    return { label: "Setup needed", tone: "warn", borderClass: "border-amber-400/35 bg-amber-500/10" };
   }
   return {
     label: "Missing",
