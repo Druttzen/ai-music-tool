@@ -8,7 +8,6 @@ Tauri is the supported desktop path. It bundles:
 - Native **dsp-core** (Symphonia decode for MP3/M4A/AAC/ALAC/CAF/OGG/FLAC/WAV via `dsp-bridge`; EBU R128 LUFS including short-term/momentary maxima, true-peak limiting, 48 kHz studio export; loudness presets −14/−16/−23 + measure-only; stereo phase / correlation; export WAV16/24/32-float, FLAC, MP3, AAC/M4A). ALAC/CAF attach uses native preview WAV when Web Audio cannot decode.
 - Preview monitor in Analyzers: A/B reference at matched LUFS (Symphonia measure in Studio), live spectrum, preview-only headphone EQ (not Atmos/DTS)
 - Managed Python **AI sidecar** spawn on demand
-- Internal **Canvas plugin** in a Studio WebView panel, with a Python renderer for Spotify loops — see [internal plugin policy](internal-plugin-installation-policy.md)
 - Portable **Music Exchange** downloads for collaboration with other AI Creator projects (no app-specific native bridge)
 - Signed **Studio auto-updates** from the latest `studio-v*` GitHub Release
 
@@ -34,9 +33,8 @@ The Project status card shows the installed version and the latest published ver
 **Update all** checks Studio first. A newer app installs and restarts before dependency maintenance; a failed app check stops the operation without changing Python or addons. When no newer published app exists, Update all refreshes:
 
 - Sidecar toolchain — re-ensure the platform's Python runtime, upgrade `pip` / `setuptools` / `wheel`, upgrade the base editable sidecar package, and inventory optional tools in Studio's managed data folder
-- Installed sidecar plugins / extras (already installed stacks only)
+- Sidecar plugins / extras explicitly installed and tracked by Studio; an engine reported by Sidecar health alone is not eligible
 - MFA, DiffSinger, Java and FFmpeg can be installed from Plugins; Update all refreshes them after installation. They use separate environments inside the same managed data folder. DiffSinger additionally needs compatible voice checkpoints. See [managed tools](managed-tools.md).
-- Canvas addon, when it is already present
 - Usable `.zip` archives in `{install}/data/{addons,tools,archives}`
 
 Local unsigned installers and GitHub draft releases are not available through the in-app updater. The signed `studio-v*` release must pass the release workflow and be published with `latest.json` and its matching installers/signatures. Building an installer locally does not publish an update.
