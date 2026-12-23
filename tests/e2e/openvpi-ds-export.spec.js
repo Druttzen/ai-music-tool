@@ -3,6 +3,7 @@ import fs from "node:fs";
 import {
   dismissSplash,
   enableGuidedShowAll,
+  expectToast,
   saveLoadPanel,
   selectSunoEngine,
   vocalEmbedStudioPanel,
@@ -18,6 +19,7 @@ test.describe("OpenVPI ds export e2e", () => {
 
     const panel = saveLoadPanel(page);
     await panel.locator('input[type="file"][accept="application/json"]').setInputFiles(BUNDLE_FIXTURE);
+    await expectToast(page, /Imported project bundle/i);
 
     await page.evaluate(() => {
       const report = {
@@ -34,8 +36,10 @@ test.describe("OpenVPI ds export e2e", () => {
     const vocalEmbed = vocalEmbedStudioPanel(page);
     await vocalEmbed.scrollIntoViewIfNeeded();
 
+    const exportButton = vocalEmbed.getByTestId("export-openvpi-ds-plan");
+    await expect(exportButton).toBeEnabled();
     const downloadPromise = page.waitForEvent("download");
-    await vocalEmbed.getByTestId("export-openvpi-ds-plan").click();
+    await exportButton.click();
 
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toMatch(/openvpi-ds-/);
