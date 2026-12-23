@@ -13,3 +13,12 @@ test("the web catalog links vocal features to the installable engines", async ({
   await expect(catalog.locator("#studio-plugin-stems-melband")).toBeInViewport();
   await expect(catalog.getByTestId("addons-install-stems-melband")).toBeDisabled();
 });
+
+test("the web catalog lists MusicGen models without enabling installation", async ({ page }) => {
+  await dismissSplash(page);
+  const musicGen = page.getByTestId("addons-cap-generate");
+  await musicGen.getByText("Offline MusicGen models").click();
+  await expect(musicGen.getByText("Open Studio desktop to download models.")).toBeVisible();
+  await expect(musicGen.getByLabel("MusicGen preset").locator("option")).toHaveCount(6);
+  await expect(musicGen.getByRole("button", { name: "Download model" })).toBeDisabled();
+});

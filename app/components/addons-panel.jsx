@@ -393,7 +393,7 @@ export function AddonsPanel() {
         title="Plugins"
         hint={desktop
           ? "Install, repair or disable Studio’s internal audio plugins."
-          : "View audio plugin status and requirements. Installation is available in Studio desktop."}
+          : "View audio plugin status and requirements."}
         className="max-w-full"
       >
         {desktop ? <SidecarModelAccess required={modelSetup?.needsAccess || Object.values(extraErrors).some((error) => describeSidecarInstallFailure(error).kind === "model-access")} /> : null}
@@ -503,6 +503,14 @@ export function AddonsPanel() {
                 const managed = isSidecarExtraAllowlisted(id);
                 const pipInstalled = sidecarExtraRowIsInstalled(installedExtras, cap);
                 const installed = cap.enabled !== false && (pipInstalled || Boolean(cap.available));
+                const canPrepareMusicGen = desktop && canPipInstall && installed && cap.dependenciesInstalled !== false;
+                const musicGenSetupHint = !desktop
+                  ? "Open Studio desktop to download models."
+                  : !canPipInstall
+                    ? "Finish local engine setup to unlock model downloads."
+                    : !canPrepareMusicGen
+                      ? "Install or repair the MusicGen plugin to unlock model downloads."
+                      : "";
                 const missingStemModels = installed && needsMelbandModels(cap);
                 const needsAction = needsPluginAction(cap, installedExtras, err);
                 const rowProgress =
@@ -648,10 +656,11 @@ export function AddonsPanel() {
                         ) : null}
                       </div> : null}
                     </div>
-                    {id === "generate" && desktop && canPipInstall && installed && cap.dependenciesInstalled !== false ? (
+                    {id === "generate" ? (
                       <details className="mt-2 border-t border-white/10 pt-2 text-[11px] text-white/70">
                         <summary className="cursor-pointer font-bold text-cyan-100">Offline MusicGen models</summary>
                         <p className="mt-1">Extra presets can take several GB. MusicGen weights are for non-commercial use.</p>
+                        {musicGenSetupHint ? <p className="mt-1 text-white/55">{musicGenSetupHint}</p> : null}
                         <label className="mt-2 block">
                           MusicGen preset
                           <select
@@ -672,7 +681,7 @@ export function AddonsPanel() {
                         </label>
                         <button
                           type="button"
-                          disabled={busy || preparedMusicGenModels[musicGenPreset] || cap.models?.[`facebook/musicgen-${musicGenPreset}`]}
+                          disabled={!canPrepareMusicGen || busy || preparedMusicGenModels[musicGenPreset] || cap.models?.[`facebook/musicgen-${musicGenPreset}`]}
                           onClick={() => void onPrepareMusicGen()}
                           className="mt-2 rounded-md border border-cyan-400/40 bg-cyan-500/15 px-2 py-1 text-cyan-50 disabled:opacity-50"
                         >
