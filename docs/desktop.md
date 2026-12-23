@@ -43,7 +43,7 @@ Local unsigned installers and GitHub draft releases are not available through th
 
 For a manual Windows update, close Studio and run the newer NSIS installer with `/S /UPDATE`; it restores the existing registered installation path. Windows may request administrator confirmation. The installer preserves managed dependencies, models, profiles, exports and plugin activation. Normal installation over an existing copy, the same version, downgrades and a different `/D` path are rejected with exit code **1638**. See [publish.md](publish.md#4-build-and-smoke-test-studio) for the local build/update command and [installation policy](internal-plugin-installation-policy.md) for the ownership checks.
 
-Packages are verified with the updater public key before installation. Addon/extra installs always target the Studio app data directory (`{install}/data` or `STUDIO_DATA_DIR`). Windows ships embeddable CPython under `resources/python-embed` and unpacks it to `{install}/data/sidecar/runtime` — no system Python on PATH is required for Windows plugin provisioning. Other platforms use the frozen sidecar for base features; optional plugin environments require an available compatible Python installation.
+Packages are verified with the updater public key before installation. Plugin installs target Studio's app data directory (`{install}/data` or `STUDIO_DATA_DIR`). Studio creates its private `sidecar/runtime` from bundled embeddable CPython on Windows and from a bundled standalone CPython distribution on macOS and Linux. It does not use a system Python for desktop plugin provisioning.
 
 Closing Studio resets project and session workspaces to defaults on the next launch (presets and API credentials are kept).
 
@@ -54,21 +54,17 @@ Closing Studio resets project and session workspaces to defaults on the next lau
 | Updates | Signed `latest.json` + Tauri updater on `studio-v*` releases |
 | Native DSP | `dsp-bridge.ts` |
 | Sidecar | Managed spawn in Tauri shell |
-| Canvas handoff | `exportCanvasHandoffNative` |
+| Project exchange | Neutral Music Exchange bundle with optional audio |
 
-Canvas runs as an internal plugin in the Studio shell. Other projects consume the neutral Music Exchange JSON and optional audio sidecar selected by the user.
+Canvas and image generation belong to [ai-pic-studio](https://github.com/Druttzen/ai-pic-studio). Music Studio does not install or launch them.
 
-### Addons install (in-app)
+### Plugin installation (in-app)
 
-Left sidebar **Addons**:
+Open **Plugins** in the left sidebar:
 
-- On first launch, Studio checks which optional addons are missing and lets you continue. It does not download them automatically; install each addon from this panel when you need it.
-
-- **Canvas** — Download / Install and Open work in Tauri Studio. The web UI alone cannot install Canvas.
-- **Sidecar extras** (MusicGen, cover, stems, vision, …) —
-  - **Dev / checkout:** **Install** prefers `{STUDIO_DATA}/sidecar/runtime` (bundled embeddable CPython after `npm run fetch:python-embed`) or falls back to `ai-sidecar/.venv` via system Python.
-  - **Packaged Studio:** **Install** unpacks **bundled embeddable CPython** into `{install}/data/sidecar/runtime` (no Windows `py` launcher / PATH Python), overlays bundled `ai-sidecar` sources onto `pkg/`, installs the selected extra with pip, then restarts the sidecar from that runtime. Canvas, profile, extras, tools, and user exports share `{install}/data` (`profile/`, `addons/canvas/`, `tools/`, `archives/`, `exports/`, `sidecar/runtime|cache|tmp`). Hugging Face, Torch, pip, Mel-Band, and sidecar job temps stay under `sidecar/cache` + `sidecar/tmp`. Studio product downloads write into `exports/` unless Studio export **Choose folder** points at another directory. Helper probes and pip use `CREATE_NO_WINDOW` so no console flashes. If `{install}/data` is not writable (Program Files), Studio falls back to the OS app-data directory under `com.djmad.aimusiccreator.studio` — still this app, never another product's Python. If the embed zip or package sources are missing, the UI copies the `npm run sidecar:*` hint instead.
-- **FLUX text and image-reference covers** — a `401 Unauthorized` / `GatedRepoError` requires accepting the official model's access conditions and connecting a permitted read token in **Plugins → Model download access**, then retrying the failed setup. See [FLUX download setup](managed-tools.md#flux-album-cover-downloads-401-unauthorized).
+- On first launch, Studio checks which optional plugins are missing and lets you continue. Install or repair them individually or use **Download all** in desktop Studio. Browser Studio shows status and development hints but cannot install desktop plugins.
+- **Sidecar extras and managed tools** use app-owned paths under `sidecar/`, `addons/` and `tools/`. If the install directory is not writable, Studio uses its own OS app-data directory. For a desktop developer build, fetch the private CPython resources with `npm run fetch:python-embed`. Most `npm run sidecar:*` package-install shortcuts use PowerShell; for a Linux/macOS **development checkout**, use the matching `scripts/install-sidecar-*.sh` script where supported. The checkout venv is not a fallback runtime for installed Studio.
+- **Model download access** — if a gated audio model fails with `401 Unauthorized` or `GatedRepoError`, accept the model’s access conditions, connect a permitted read token in **Plugins → Model download access**, then retry.
 - **RVC and DiffSinger / OpenVPI** — engine installation and voice readiness are separate. **Voice setup required** means the installed engine still needs compatible checkpoints and voice configuration. Follow [RVC configuration](managed-tools.md#rvc-voice-configuration) or [DiffSinger configuration](managed-tools.md#diffsinger-voice-configuration).
 
 The signed Studio app updater uses the existing OS installation path. Windows NSIS is machine-wide and validates the ownership registration; `/UPDATE` cannot create another copy or change its location. Model roots set explicitly via `AIMC_*` env vars remain user-controlled.
