@@ -550,7 +550,7 @@ export function AddonsPanel() {
                     data-testid={`addons-cap-${id}`}
                     data-available={installed ? "true" : "false"}
                     data-status={rowStatus.label.toLowerCase()}
-                    className={`min-w-0 overflow-hidden rounded-xl border px-3 py-2 ${rowStatus.borderClass}`}
+                    className={`min-w-0 scroll-mt-6 overflow-hidden rounded-xl border px-3 py-2 ${rowStatus.borderClass}`}
                   >
                     <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                       <div className="min-w-0 flex-1 overflow-hidden">

@@ -239,7 +239,7 @@ export const CenterAnalyzersPanel = memo(function CenterAnalyzersPanel() {
             {sidecarGenerateAvailable
               ? "ready"
               : sidecarAiStatus === "ready"
-                ? `install extra (${musicGenHint})`
+                ? "setup required"
                 : "needs sidecar"}
           </span>
           <span
@@ -256,7 +256,7 @@ export const CenterAnalyzersPanel = memo(function CenterAnalyzersPanel() {
             {sidecarAcestepAvailable
               ? "ready"
               : sidecarAiStatus === "ready"
-                ? "Activate ACE-Step in Plugins"
+                ? "setup required"
                 : "needs sidecar"}
           </span>
           <span
@@ -273,7 +273,7 @@ export const CenterAnalyzersPanel = memo(function CenterAnalyzersPanel() {
             {sidecarStemsMelbandAvailable
               ? "ready"
               : sidecarAiStatus === "ready"
-                ? "npm run sidecar:stems-melband"
+                ? "setup required"
                 : "needs sidecar"}
           </span>
         </div>
@@ -282,8 +282,8 @@ export const CenterAnalyzersPanel = memo(function CenterAnalyzersPanel() {
             {missingCaps.map((cap) => {
               const id = normalizeSidecarExtraId(cap.id);
               return (
-                <li key={cap.id} className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-mono">
+                <li key={cap.id} className="grid gap-1 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
+                  <span className="break-words font-mono">
                     <span className="text-white/70">{cap.title}</span>
                     {" — "}
                     <code className="text-cyan-100/80">{cap.install_hint}</code>
@@ -292,7 +292,7 @@ export const CenterAnalyzersPanel = memo(function CenterAnalyzersPanel() {
                     type="button"
                     disabled={extraInstallBusy !== null || audioEngineBusy}
                     onClick={() => void onInstallMissingExtra(id)}
-                    className="rounded-md border border-cyan-400/35 bg-cyan-500/15 px-2 py-0.5 font-sans text-[10px] font-bold text-cyan-50 hover:bg-cyan-500/25 disabled:opacity-50"
+                    className="justify-self-start rounded-md border border-cyan-400/35 bg-cyan-500/15 px-2 py-0.5 font-sans text-[10px] font-bold text-cyan-50 hover:bg-cyan-500/25 disabled:opacity-50"
                   >
                     {extraInstallBusy === id ? "…" : "Install"}
                   </button> : (
